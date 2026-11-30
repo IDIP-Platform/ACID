@@ -1,0 +1,5 @@
+{% extends "docstring/_contract.html.jinja" %}
+{% set contract_title = "Raises" %}
+{% block signature scoped %}
+  <code>{% if item.annotation %}{% with expression = item.annotation, backlink_type = "raised-by" %}{% include "expression.html.jinja" with context %}{% endwith %}{% else %}Exception{% endif %}</code>
+{% endblock signature %}

@@ -1,23 +1,64 @@
-# Feature Extraction
+::: acid.feature_extraction
+    options:
+      members: false
+      heading_level: 1
+      show_root_heading: true
+      show_root_full_path: true
 
-Feature extraction utilities for region properties, Haralick texture features,
-Hessian matrix features, structure tensor features, and intensity correlation
-measurements.
+<details>
+<summary>Previous API links</summary>
 
-::: acid.feature_extraction.default_regionprops
+<a id="acid.feature_extraction.default_regionprops" href="feature_extraction/default_regionprops/#acid.feature_extraction.default_regionprops"><code>acid.feature_extraction.default_regionprops</code></a><br>
+<a id="acid.feature_extraction.extra_regionprops" href="feature_extraction/extra_regionprops/#acid.feature_extraction.extra_regionprops"><code>acid.feature_extraction.extra_regionprops</code></a><br>
+<a id="acid.feature_extraction.graycoprops_compiled" href="feature_extraction/graycoprops_compiled/#acid.feature_extraction.graycoprops_compiled"><code>acid.feature_extraction.graycoprops_compiled</code></a><br>
+<a id="acid.feature_extraction.graycoprops_compiled.graycoprops" href="feature_extraction/graycoprops_compiled/#acid.feature_extraction.graycoprops_compiled.graycoprops"><code>acid.feature_extraction.graycoprops_compiled.graycoprops</code></a><br>
+<a id="acid.feature_extraction.measure_haralick" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick"><code>acid.feature_extraction.measure_haralick</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.glcm_feature_map" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.glcm_feature_map"><code>acid.feature_extraction.measure_haralick.glcm_feature_map</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.glcm_feature_map_ch" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.glcm_feature_map_ch"><code>acid.feature_extraction.measure_haralick.glcm_feature_map_ch</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.glcm_object" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.glcm_object"><code>acid.feature_extraction.measure_haralick.glcm_object</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.haralick_compute_feature_count" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.haralick_compute_feature_count"><code>acid.feature_extraction.measure_haralick.haralick_compute_feature_count</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.haralick_prop_ch_map" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.haralick_prop_ch_map"><code>acid.feature_extraction.measure_haralick.haralick_prop_ch_map</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.haralick_regionprops_channel" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.haralick_regionprops_channel"><code>acid.feature_extraction.measure_haralick.haralick_regionprops_channel</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.measure_haralick_features" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.measure_haralick_features"><code>acid.feature_extraction.measure_haralick.measure_haralick_features</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.measure_haralick_image" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.measure_haralick_image"><code>acid.feature_extraction.measure_haralick.measure_haralick_image</code></a><br>
+<a id="acid.feature_extraction.measure_haralick.parallel_glcm_feature_map" href="feature_extraction/measure_haralick/#acid.feature_extraction.measure_haralick.parallel_glcm_feature_map"><code>acid.feature_extraction.measure_haralick.parallel_glcm_feature_map</code></a><br>
+<a id="acid.feature_extraction.measure_hessian_matrix" href="feature_extraction/measure_hessian_matrix/#acid.feature_extraction.measure_hessian_matrix"><code>acid.feature_extraction.measure_hessian_matrix</code></a><br>
+<a id="acid.feature_extraction.measure_hessian_matrix.MeasureHessianMatrix" href="feature_extraction/measure_hessian_matrix/#acid.feature_extraction.measure_hessian_matrix.MeasureHessianMatrix"><code>acid.feature_extraction.measure_hessian_matrix.MeasureHessianMatrix</code></a><br>
+<a id="acid.feature_extraction.measure_intensity_correlation" href="feature_extraction/measure_intensity_correlation/#acid.feature_extraction.measure_intensity_correlation"><code>acid.feature_extraction.measure_intensity_correlation</code></a><br>
+<a id="acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label" href="feature_extraction/measure_intensity_correlation/#acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label"><code>acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label</code></a><br>
+<a id="acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label_single_pair" href="feature_extraction/measure_intensity_correlation/#acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label_single_pair"><code>acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label_single_pair</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity"><code>acid.feature_extraction.measure_object_instensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.integrated_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.integrated_intensity"><code>acid.feature_extraction.measure_object_instensity.integrated_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.lower_quartile_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.lower_quartile_intensity"><code>acid.feature_extraction.measure_object_instensity.lower_quartile_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.mad_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.mad_intensity"><code>acid.feature_extraction.measure_object_instensity.mad_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.median_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.median_intensity"><code>acid.feature_extraction.measure_object_instensity.median_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.quantile_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.quantile_intensity"><code>acid.feature_extraction.measure_object_instensity.quantile_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.skew_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.skew_intensity"><code>acid.feature_extraction.measure_object_instensity.skew_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_object_instensity.upper_quartile_intensity" href="feature_extraction/measure_object_instensity/#acid.feature_extraction.measure_object_instensity.upper_quartile_intensity"><code>acid.feature_extraction.measure_object_instensity.upper_quartile_intensity</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor"><code>acid.feature_extraction.measure_structure_tensor</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.generate_sigma_collection" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.generate_sigma_collection"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.generate_sigma_collection</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.image_mean_anisotropy" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.image_mean_anisotropy"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.image_mean_anisotropy</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_image_sigma" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_image_sigma"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_image_sigma</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_sigma" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_sigma"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_obj_struct_tensor_eigenval_single_sigma</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_image_sigma" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_image_sigma"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_image_sigma</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_sigma" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_sigma"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.measure_object_anisotropy_single_sigma</code></a><br>
+<a id="acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.structure_tensor_eigenval_ratio" href="feature_extraction/measure_structure_tensor/#acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.structure_tensor_eigenval_ratio"><code>acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.structure_tensor_eigenval_ratio</code></a><br>
+<a id="acid.feature_extraction.pipeline" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline"><code>acid.feature_extraction.pipeline</code></a><br>
+<a id="acid.feature_extraction.pipeline.extract_features_batch" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.extract_features_batch"><code>acid.feature_extraction.pipeline.extract_features_batch</code></a><br>
+<a id="acid.feature_extraction.pipeline.extract_features_for_fov" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.extract_features_for_fov"><code>acid.feature_extraction.pipeline.extract_features_for_fov</code></a><br>
+<a id="acid.feature_extraction.pipeline.extract_hessian_features" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.extract_hessian_features"><code>acid.feature_extraction.pipeline.extract_hessian_features</code></a><br>
+<a id="acid.feature_extraction.pipeline.extract_regionprops_features" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.extract_regionprops_features"><code>acid.feature_extraction.pipeline.extract_regionprops_features</code></a><br>
+<a id="acid.feature_extraction.pipeline.extract_structure_tensor_features" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.extract_structure_tensor_features"><code>acid.feature_extraction.pipeline.extract_structure_tensor_features</code></a><br>
+<a id="acid.feature_extraction.pipeline.get_feature_metadata_columns" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.get_feature_metadata_columns"><code>acid.feature_extraction.pipeline.get_feature_metadata_columns</code></a><br>
+<a id="acid.feature_extraction.pipeline.make_feature_success_result" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.make_feature_success_result"><code>acid.feature_extraction.pipeline.make_feature_success_result</code></a><br>
+<a id="acid.feature_extraction.pipeline.make_features_output_filename" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.make_features_output_filename"><code>acid.feature_extraction.pipeline.make_features_output_filename</code></a><br>
+<a id="acid.feature_extraction.pipeline.merge_feature_tables" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.merge_feature_tables"><code>acid.feature_extraction.pipeline.merge_feature_tables</code></a><br>
+<a id="acid.feature_extraction.pipeline.preprocess_field_of_view" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.preprocess_field_of_view"><code>acid.feature_extraction.pipeline.preprocess_field_of_view</code></a><br>
+<a id="acid.feature_extraction.pipeline.preprocess_segmentation_mask" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.preprocess_segmentation_mask"><code>acid.feature_extraction.pipeline.preprocess_segmentation_mask</code></a><br>
+<a id="acid.feature_extraction.pipeline.save_features_dataframe" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.save_features_dataframe"><code>acid.feature_extraction.pipeline.save_features_dataframe</code></a><br>
+<a id="acid.feature_extraction.pipeline.update_metadata_with_feature_results" href="feature_extraction/pipeline/#acid.feature_extraction.pipeline.update_metadata_with_feature_results"><code>acid.feature_extraction.pipeline.update_metadata_with_feature_results</code></a><br>
 
-::: acid.feature_extraction.extra_regionprops
-
-::: acid.feature_extraction.graycoprops_compiled
-
-::: acid.feature_extraction.measure_haralick
-
-::: acid.feature_extraction.measure_hessian_matrix
-
-::: acid.feature_extraction.measure_intensity_correlation
-
-::: acid.feature_extraction.measure_object_instensity
-
-::: acid.feature_extraction.measure_structure_tensor
-
-::: acid.feature_extraction.pipeline
+</details>

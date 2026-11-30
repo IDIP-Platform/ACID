@@ -1,144 +1,40 @@
-# Docstring Guide
+# Docstring guide
 
-ACID uses Google-style docstrings for Python code that is part of the public
-or reference-facing API. The API reference is generated from Python docstrings
-with `mkdocstrings`, so docstrings should be useful to someone reading the
-documentation, not only to someone reading the source code.
+Write documentation in Python docstrings. API Markdown pages render those docstrings with mkdocstrings; do not copy descriptions, export lists, or function summaries into Markdown.
 
-## Google-Style Baseline
+## Structure
 
-Use triple double quotes:
+Follow [PEP 257](https://peps.python.org/pep-0257/#multi-line-docstrings) for structure and Google style for sections:
 
-```python
-"""Short summary."""
-```
+- Use a one-line summary ending with a period, then a blank line before further detail. Use imperative summaries for functions and methods.
+- Use triple double quotes, with closing quotes on their own line for multi-line docstrings. Use a raw string when the docstring contains backslashes.
+- Package `__init__.py` docstrings describe the package’s purpose and shared conventions. Generate child-module and subpackage summaries from their own docstrings.
+- Module docstrings describe purpose, shared behavior, side effects, and limitations. Member inventories are optional; prefer generated summaries to duplicated descriptions.
+- Class docstrings describe public methods, attributes, state, and any subclass interface. Document constructor arguments on `__init__` and individual methods in their own docstrings.
 
-For public functions, classes, and modules, use a docstring when the object is
-part of the public API, nontrivial, or has behavior that is not obvious from
-its name and signature.
+## Callable contracts
 
-A good docstring should:
+Use applicable Google sections and omit empty ones:
 
-- start with a short summary line ending with punctuation
-- add a short description paragraph when behavior needs more context
-- use `Args:`, `Returns:`, `Yields:`, `Raises:`, `Attributes:`, and `Notes:`
-  when relevant
-- use consistent hanging indentation
-- document `*args` and `**kwargs` with star notation
-- describe tuple returns as one tuple return value
-- avoid repeating the function name without adding useful information
+| Section | Content |
+| --- | --- |
+| `Args:` | Every parameter, accepted values, meaningful defaults, `None`, keyword-only arguments, and forwarded options. Prefer signature annotations for types. |
+| `Returns:` / `Yields:` | Returned or yielded values, including tuple components, shape, dtype, units, ordering, and ownership. |
+| `Raises:` | Caller-relevant exceptions and their conditions, including propagated dependency errors. |
+| `Attributes:` | Public state users can inspect or configure. |
+| `Examples:` | Deterministic, executable examples with observable results. |
+| `Notes:` | Relevant side effects, limitations, formulas, references, and interpretation. |
 
-## ACID Conventions
+For scientific APIs, document applicable axes, time support, channel identity, dtype/range, NaNs, empty inputs, label/background conventions, table columns, mutation, and file overwrites. Name the configuration section and keys consumed. Describe current behavior; track scientific defects separately rather than changing algorithms during documentation work.
 
-Prefer type annotations in function signatures. Include types in docstring
-entries when the signature is untyped, the type is complex, or the generated
-documentation benefits from extra clarity.
+## Rendering and examples
 
-When relevant, document:
+Package and module pages contain a heading, a mkdocstrings directive, and necessary rendering options. The root package overview generates its subpackage table with `summary.modules`; each description comes from the first line of that subpackage’s docstring. Keep the root introduction in `acid/__init__.py` without copying child descriptions. Keep the sidebar shallow: root package → package → immediate module; nested packages link to their own overview.
 
-- array shape expectations
-- axis semantics
-- dtype behavior
-- NaN or infinite-value handling
-- label-image assumptions
-- accepted string values
-- expected file formats
-- side effects, such as mutating inputs or writing files
+Use source-level references such as `[loader.py][acid.config.loader]`. Render functions and classes inline on their owning module’s page; methods remain with their class. Select members explicitly to avoid rendering imported objects or private helpers. Preserve old URLs and anchors when moving entries.
 
-Keep implementation details out of docstrings unless they affect how a caller
-should use the function.
+Use synthetic arrays or temporary files in examples; require no private ND2 data, network, or GPU. Execute examples through pytest. The [configuration loader](../reference/api_reference/config/loader.md) is the maintained pilot.
 
-## Good Example
+## Verification
 
-```python
-def normalize_measurements(
-    values: np.ndarray,
-    method: str = "zscore",
-    axis: int | None = None,
-    fill_value: float = 0.0,
-) -> np.ndarray:
-    """Normalize numeric measurements with the selected method.
-
-    NaN values are ignored when estimating normalization statistics and are
-    replaced by `fill_value` in the returned array. The returned array has the
-    same shape as `values`.
-
-    Args:
-        values (np.ndarray): Numeric array containing the measurements to
-            normalize.
-        method (str): Normalization method to apply. Supported values are
-            `"zscore"` and `"minmax"`.
-        axis (int | None): Axis used to estimate normalization statistics. If
-            `None`, the full array is normalized using global statistics.
-        fill_value (float): Value used to replace NaNs in the returned array.
-
-    Returns:
-        np.ndarray: Normalized array with the same shape as `values`.
-
-    Raises:
-        TypeError: If `values` is not numeric.
-        ValueError: If `values` is empty.
-        ValueError: If `method` is not supported.
-
-    Notes:
-        Use `"zscore"` when values are approximately normally distributed.
-        Use `"minmax"` when values should be scaled to the range `[0, 1]`.
-    """
-```
-
-This example is useful because it describes accepted values, `None` behavior,
-NaN handling, shape preservation, return type, and interface-relevant errors.
-
-## Bad Example
-
-```python
-def normalize_measurements(values, method="zscore", axis=None, fill_value=0.0):
-    """Normalize values.
-
-    Args:
-        values: data
-        method: method
-        axis: axis
-        fill_value: fill value
-
-    Returns:
-        normalized values
-    """
-```
-
-This example is weak because it does not explain valid `method` values, what
-`axis=None` means, how NaNs are handled, what shape is returned, or what errors
-callers should expect.
-
-## Classes and Attributes
-
-Use `Attributes:` for public class attributes that users are expected to read
-or configure.
-
-```python
-class MeasurementSummary:
-    """Summarize measurements from one processing run.
-
-    Attributes:
-        name (str): Human-readable name of the processing run.
-        n_objects (int): Number of measured objects.
-        columns (list[str]): Measurement columns included in the summary.
-    """
-```
-
-## Generators
-
-Use `Yields:` instead of `Returns:` when a function is a generator.
-
-```python
-def iter_batches(values: np.ndarray, batch_size: int) -> Iterator[np.ndarray]:
-    """Yield fixed-size batches from an array.
-
-    Args:
-        values (np.ndarray): Array to split into batches.
-        batch_size (int): Maximum number of rows per batch.
-
-    Yields:
-        np.ndarray: A batch containing at most `batch_size` rows.
-    """
-```
+Run focused tests, the required full suite for Python changes, Ruff lint/format checks, a strict documentation build, and pre-commit on changed files. Check generated links, anchors, and rendered sections. Report commands, results, skips, and blockers. See the [audit roadmap](api-documentation-roadmap.md) for remaining contract reviews.

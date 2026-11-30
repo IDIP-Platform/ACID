@@ -1,4 +1,4 @@
-"""Shared configuration interface for notebooks and scripts."""
+"""Load experiment configuration and record output settings."""
 
 from .loader import load_config, prepare_output
 

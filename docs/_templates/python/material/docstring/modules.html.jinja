@@ -1,0 +1,30 @@
+{% extends "_base/docstring/modules.html.jinja" %}
+
+{% if config.extra.modules_section_title %}
+  {% set section = {"title": config.extra.modules_section_title, "value": section.value} %}
+{% endif %}
+
+{% block table_style scoped %}
+  {% set section_title = (section.title or lang.t("Modules:")).rstrip(":") %}
+  {% set section_id = html_id ~ "-" ~ section_title|lower|replace(" ", "-") %}
+  <div class="api-summary">
+    {% filter heading(heading_level + 1, id=section_id, class="api-summary-heading", skip_inventory=True) %}
+      {{ section_title }}
+    {% endfilter %}
+    <div class="api-summary-table" role="region" aria-labelledby="{{ section_id }}" tabindex="0">
+    <table aria-labelledby="{{ section_id }}">
+      <thead>
+        <tr><th scope="col">{{ lang.t("Name") }}</th><th scope="col">{{ lang.t("Description") }}</th></tr>
+      </thead>
+      <tbody>
+        {% for module in section.value %}
+          <tr class="doc-section-item">
+            <td><code><autoref identifier="{{ obj.path }}.{{ module.name }}" optional hover>{{ module.name }}{{ config.extra.module_name_suffix|default("") }}</autoref></code></td>
+            <td><div class="doc-md-description">{{ module.description|convert_markdown(heading_level, html_id, autoref_hook=autoref_hook|default(AutorefsHook(obj[module.name], config))) }}</div></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+{% endblock table_style %}

@@ -1,0 +1,5 @@
+{% extends "docstring/_contract.html.jinja" %}
+{% set contract_title = "Returns" %}
+{% block signature scoped %}
+  <code>{% if item.name %}<span class="api-contract-name">{{ item.name }}</span>{% if item.annotation %}: {% endif %}{% endif %}{% if item.annotation %}{% with expression = item.annotation, backlink_type = "returned-by" %}{% include "expression.html.jinja" with context %}{% endwith %}{% elif not item.name %}Value{% endif %}</code>
+{% endblock signature %}

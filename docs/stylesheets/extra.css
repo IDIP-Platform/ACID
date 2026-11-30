@@ -102,40 +102,237 @@
   }
 }
 
-/* Keep API titles, function signatures, and body text in a clear hierarchy. */
-.md-typeset .doc-function > .doc-heading {
-  font-size: 1.35em;
-  line-height: 1.45;
-  margin: 1.8em 0 0.5em;
+/* API type scale at the default root size: 32px / 24px / 18px / 16px. */
+.md-typeset:has(.doc-object) {
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.md-typeset .doc-function > .doc-heading,
+.md-typeset .doc-class > .doc-heading {
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 1.5em;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 1.5em 0 0.5em;
 }
 
-.md-typeset .doc-function > h3.doc-heading {
-  font-size: 1.2em;
+.md-typeset .doc-function > h3.doc-heading,
+.md-typeset .doc-class > h3.doc-heading {
+  font-size: 1.375em;
 }
 
-.md-typeset .doc-function > .doc-heading code.highlight {
+.md-typeset .doc-function > h4.doc-heading,
+.md-typeset .doc-class > h4.doc-heading {
+  font-size: 1.25em;
+}
+
+.md-typeset .doc-function > :is(h5, h6).doc-heading,
+.md-typeset .doc-class > :is(h5, h6).doc-heading {
+  font-size: 1.125em;
+}
+
+.md-typeset .doc-function > .doc-heading code,
+.md-typeset .doc-class > .doc-heading code {
   background: transparent;
-  color: var(--md-code-fg-color);
-  font-size: 0.85em;
-  font-weight: 400;
-  overflow-wrap: break-word;
+  font-size: 1em;
+  font-weight: inherit;
   padding: 0;
-  word-break: normal;
 }
 
-.md-typeset .doc-function > .doc-heading code.highlight > span:first-child {
-  font-weight: 700;
+.md-typeset .doc .doc-signature code,
+.md-typeset .doc .doc-contents :not(pre) > code {
+  font-size: 0.9em;
 }
 
+.md-typeset .doc pre code {
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+
+/* Non-table sections, such as Examples and Notes, use the same quiet labels. */
 .md-typeset .doc .doc-section-title {
   display: block;
-  padding: 0.3em 0.6em;
-  background: var(--md-code-bg-color);
-  border-radius: 0.15rem;
+  background: transparent;
+  border-radius: 0;
+  font-size: 1.125em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 1.5em 0 0.5em;
+  padding: 0;
 }
 
 .md-typeset .doc li.doc-section-item {
   list-style: none;
   margin-left: 0.8em;
   margin-bottom: 0.55em;
+}
+
+/* API overviews: title, section heading, and table use distinct visual levels. */
+.md-typeset:has(.doc-object) > h1,
+.md-typeset .doc-module > h1.doc-heading {
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 2em;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 1em;
+  overflow-wrap: anywhere;
+}
+
+.md-typeset .doc-module > .doc-contents {
+  line-height: 1.6;
+}
+
+.md-typeset .api-summary {
+  margin-top: 2em;
+}
+
+.md-typeset .api-summary > h2.api-summary-heading {
+  background: transparent;
+  border: 0;
+  font-family: var(--md-text-font-family, sans-serif);
+  font-size: 1.375em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.md-typeset .api-summary-table,
+.md-typeset .api-contract-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md-typeset .api-summary-table:focus-visible,
+.md-typeset .api-contract-table:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 2px;
+}
+
+.md-typeset .api-summary table {
+  table-layout: auto;
+  font-size: 1em;
+  line-height: 1.6;
+}
+
+.md-typeset .api-summary table th,
+.md-typeset .api-summary table td {
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.md-typeset .api-summary table th {
+  background: var(--md-default-fg-color--lightest);
+  color: var(--md-default-fg-color--light);
+  font-size: 0.875em;
+  font-weight: 600;
+}
+
+/* Let the longest name determine the first column's minimum width. */
+.md-typeset .api-summary table th:first-child,
+.md-typeset .api-summary table td:first-child {
+  width: 1%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-typeset .api-summary table td:first-child code,
+.md-typeset .api-summary table td:first-child a {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-typeset .api-summary table td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.md-typeset .api-summary table tbody tr,
+.md-typeset .api-summary table tbody tr:nth-child(even) {
+  background: transparent;
+}
+
+.md-typeset .api-summary table td {
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+}
+
+.md-typeset .api-summary table code {
+  background: transparent;
+  font-size: 1em;
+  padding: 0;
+}
+
+.md-typeset .api-summary table td p {
+  margin: 0;
+}
+
+/* Parameters, Returns, and Raises share one layout and type scale. */
+.md-typeset .api-contract {
+  margin-top: 1.5em;
+}
+
+.md-typeset .api-contract > .api-contract-heading {
+  background: transparent;
+  font-family: var(--md-text-font-family, sans-serif);
+  font-size: 1.125em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.md-typeset .api-contract > h4.api-contract-heading {
+  font-size: 1.0625em;
+}
+
+.md-typeset .api-contract > :is(h5, h6).api-contract-heading {
+  font-size: 1em;
+}
+
+.md-typeset .api-contract table {
+  font-size: 1em;
+  line-height: 1.6;
+}
+
+.md-typeset .api-contract table th,
+.md-typeset .api-contract table td {
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+  min-width: 0;
+  padding: 12px 16px;
+  vertical-align: top;
+}
+
+.md-typeset .api-contract table th {
+  background: transparent;
+  color: var(--md-default-fg-color);
+  font-weight: 400;
+  text-align: left;
+  width: 35%;
+}
+
+.md-typeset .api-contract table tbody tr,
+.md-typeset .api-contract table tbody tr:nth-child(even) {
+  background: transparent;
+}
+
+.md-typeset .api-contract table code {
+  background: transparent;
+  font-size: 0.9em;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.md-typeset .api-contract .api-contract-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.md-typeset .api-contract table td p {
+  margin: 0;
 }

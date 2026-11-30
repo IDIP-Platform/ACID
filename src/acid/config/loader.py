@@ -1,4 +1,7 @@
-"""Load packaged defaults and one experiment override, without changing data."""
+"""Load experiment settings and record output configuration snapshots.
+
+Merge packaged defaults with an optional experiment YAML, then record resolved settings before processing.
+"""
 
 import math
 import re
@@ -11,7 +14,18 @@ from omegaconf import DictConfig, OmegaConf
 
 
 def _root(project_root: str | PathLike[str] | None) -> Path:
-    """Resolve the explicit project root or find it above the current directory."""
+    """Resolve an explicit project root or discover it from the working directory.
+
+    Args:
+        project_root: Root path, or None to search the working directory and its
+            parents for the nearest pyproject.toml. Explicit paths need not exist.
+
+    Returns:
+        Absolute root path with home-directory notation and symlinks resolved.
+
+    Raises:
+        ValueError: If discovery finds no pyproject.toml.
+    """
     if project_root is not None:
         return Path(project_root).expanduser().resolve()
     for candidate in (Path.cwd(), *Path.cwd().parents):
@@ -21,7 +35,15 @@ def _root(project_root: str | PathLike[str] | None) -> Path:
 
 
 def _valid_axes(value: object) -> bool:
-    """Accept null, integer, or integer-list axis settings without booleans."""
+    """Check the scalar and container types of an axis setting.
+
+    Args:
+        value: Candidate axis setting; tuples and booleans are not supported.
+
+    Returns:
+        True for None, a built-in int, or a list of built-in ints, including an
+        empty list. Axis bounds, order, and duplicates are not checked.
+    """
     return (
         value is None
         or type(value) is int
@@ -30,7 +52,17 @@ def _valid_axes(value: object) -> bool:
 
 
 def _matches_default_type(value: object, reference: object) -> bool:
-    """Match a fixed default type while allowing non-boolean numeric values."""
+    """Check whether a value has a type compatible with its default.
+
+    Args:
+        value: Setting to check.
+        reference: Default whose type defines compatibility.
+
+    Returns:
+        Whether value matches the default's type. Integer and float defaults
+        accept either numeric type but reject booleans; other defaults use
+        isinstance semantics. Numeric ranges and semantic validity are not checked.
+    """
     expected = type(reference)
     if expected in (int, float):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -38,7 +70,22 @@ def _matches_default_type(value: object, reference: object) -> bool:
 
 
 def _check_types(value: object, reference: object, path: str = "") -> None:
-    """Check fixed default types; null defaults and kwargs remain flexible."""
+    """Check setting types against defaults without modifying either input.
+
+    None defaults leave values unrestricted. Nested paths ending in .axes also
+    accept None or integer lists. Unknown mapping keys are ignored here;
+    OmegaConf merge handles key validation separately.
+
+    Args:
+        value: Settings converted to plain Python containers or scalar values.
+        reference: Corresponding defaults in plain Python containers.
+        path: Dot-separated setting path used in errors and axis-type checks;
+            the empty string represents the root.
+
+    Raises:
+        ValueError: If a value is None for a non-null default, or its type is
+            incompatible, except for the supported axis settings.
+    """
     if path.endswith(".axes") and _valid_axes(value):
         return
     if isinstance(reference, dict) and isinstance(value, dict):
@@ -57,7 +104,21 @@ def _check_types(value: object, reference: object, path: str = "") -> None:
 
 
 def _validate_experiment(config: DictConfig) -> None:
-    """Validate experiment identifiers, text metadata, and creation date."""
+    """Check experiment identifiers, text fields, and the optional creation date.
+
+    IDs must start with an ASCII letter or digit and contain only ASCII letters,
+    digits, underscores, or hyphens. Creation dates are converted to strings and
+    parsed with date.fromisoformat. The configuration is not modified.
+
+    Args:
+        config: Full configuration with an experiment section containing id, title,
+            description, author, notes, and created. The four text fields must
+            be strings; created may be None.
+
+    Raises:
+        ValueError: If the identifier or creation date is invalid.
+        TypeError: If title, description, author, or notes is not a string.
+    """
     if not isinstance(config.experiment.id, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9_-]*", config.experiment.id
     ):
@@ -75,7 +136,22 @@ def _validate_experiment(config: DictConfig) -> None:
 
 
 def _validate_processing(config: DictConfig) -> None:
-    """Validate selected segmentation and background-correction settings."""
+    """Check selected segmentation and background-correction settings.
+
+    Diameter and downsampling_factor must be finite and positive. Channel
+    positions must be nonnegative built-in integers. Correction must use
+    division or subtraction. No image dimensions or channel counts are checked.
+
+    Args:
+        config: Full configuration. Reads object_segmentation.processing keys
+            diameter, downsampling_factor, nucleus_position,
+            concanavalin_position, and actin_position, plus
+            background_correction.processing.method. It is not modified.
+
+    Raises:
+        ValueError: If a checked value violates these constraints; booleans are
+            invalid for the numeric and channel-position settings.
+    """
     proc = config.object_segmentation.processing
     for key in ("diameter", "downsampling_factor"):
         value = proc[key]
@@ -101,13 +177,37 @@ def _validate_processing(config: DictConfig) -> None:
 
 
 def _validate(config: DictConfig) -> None:
-    """Validate experiment metadata and selected processing constraints."""
+    """Validate experiment metadata and selected processing settings.
+
+    Args:
+        config: Full merged configuration; it is not modified. Validation does
+            not inspect microscopy inputs or cover every scientific parameter.
+
+    Raises:
+        ValueError: If an experiment identifier, date, or processing constraint
+            is invalid.
+        TypeError: If an experiment text field is not a string.
+    """
     _validate_experiment(config)
     _validate_processing(config)
 
 
 def _normalize_paths(node: DictConfig, root: Path) -> None:
-    """Resolve directory settings relative to the project root in place."""
+    """Resolve directory settings in a writable configuration in place.
+
+    Traverse nested mappings and normalize keys ending in _dir or _directory,
+    plus directory and output_root. Expand home-directory notation and resolve
+    relative paths against root; absolute paths keep their own root. Earlier
+    updates remain if a later setting fails. No directories are created.
+
+    Args:
+        node: Writable DictConfig containing directory-path strings.
+        root: Absolute base directory for relative paths.
+
+    Raises:
+        ValueError: If a directory setting is not a string, is empty, or contains
+            only whitespace.
+    """
     for key in node:
         if not isinstance(key, str):
             continue
@@ -129,24 +229,49 @@ def load_config(
     project_root: str | PathLike[str] | None = None,
     preview: bool = True,
 ) -> DictConfig:
-    """Merge one override over defaults. Relative paths use the project root.
+    r"""Load defaults with an optional experiment override.
 
-    Loading does not create outputs or require inputs to exist. Stage readers
-    check input existence when processing. Validation covers keys, fixed default
-    types and selected stage constraints, not every scientific parameter.
+    Merge mappings recursively, replace lists, and resolve interpolations. Expand ~ and
+    resolve directory paths against the project root. No outputs are created.
 
     Args:
-        config_file: Optional YAML override path, relative to the project root.
-        project_root: Root used to resolve configuration and data paths. When
-            omitted, search upward from the current directory.
-        preview: Whether to print a summary of the merged configuration.
+        config_file: Override YAML (absolute or root-relative); None uses defaults.
+            The filename stem must match experiment.id: ASCII letters/digits,
+            underscores or hyphens, starting with a letter/digit.
+        project_root: Base for relative paths; None finds the nearest
+            pyproject.toml in the working directory or its parents. Explicit
+            roots need not exist.
+        preview: Print the experiment, overrides, and shared paths to stdout.
 
     Returns:
-        A resolved, read-only configuration.
+        DictConfig: Independent, read-only settings with absolute directory paths.
 
     Raises:
-        FileNotFoundError: If the override file is missing.
-        ValueError: If the override or a validated setting is invalid.
+        FileNotFoundError: Override path is not a file.
+        ValueError: Root discovery fails, loaded YAML is not a mapping, or
+            settings are invalid.
+        omegaconf.errors.ConfigKeyError: Unknown override key.
+        omegaconf.errors.OmegaConfBaseException: Merge or interpolation failure.
+        yaml.YAMLError: Malformed configuration YAML.
+        OSError: Unreadable configuration or unsupported scalar YAML root.
+
+    Examples:
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> from acid.config import load_config
+        >>> with TemporaryDirectory() as directory:
+        ...     root = Path(directory)
+        ...     _ = (root / "demo.yaml").write_text(
+        ...         "experiment: {id: demo, title: Trial}\n", encoding="utf-8"
+        ...     )
+        ...     config = load_config("demo.yaml", project_root=root, preview=False)
+        ...     print(config.experiment.title)
+        Trial
+
+    Notes:
+        Validation covers default types and selected stage constraints; image
+        and axis checks belong to processing stages. Call
+        [prepare_output][acid.config.loader.prepare_output] before writing results.
     """
     root = _root(project_root)
     default = OmegaConf.create(
@@ -189,19 +314,39 @@ def load_config(
 
 
 def prepare_output(config: DictConfig) -> Path:
-    """Create a missing settings record, or check an existing one.
+    """Create or check the experiment's configuration snapshot.
 
-    A recreated record describes the current configuration; it cannot establish
-    which settings produced files already present in the output folder.
+    Write shared.output_root/config.resolved.yaml, creating missing parents.
+    Existing snapshots must match the supplied settings after YAML resolution
+    and key sorting.
 
     Args:
-        config: A resolved configuration returned by :func:`load_config`.
+        config: Resolved settings from
+            [load_config][acid.config.loader.load_config]; not modified.
 
     Returns:
-        Path to the existing or newly created configuration snapshot.
+        Path: Existing or newly created snapshot.
 
     Raises:
-        ValueError: If an existing snapshot differs from the configuration.
+        ValueError: Snapshot differs; choose a new experiment ID or output root.
+        OSError: Snapshot/directory I/O fails, including concurrent creation.
+        omegaconf.errors.OmegaConfBaseException: Missing settings or
+            resolution/serialization failure.
+        yaml.YAMLError: Malformed snapshot YAML.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> from acid.config import load_config, prepare_output
+        >>> with TemporaryDirectory() as directory:
+        ...     config = load_config(project_root=directory, preview=False)
+        ...     snapshot = prepare_output(config)
+        ...     print(prepare_output(config) == snapshot)
+        True
+
+    Notes:
+        Missing snapshots are recreated, even beside existing results; this does
+        not verify those results' settings. Later stages may overwrite results.
+        Snapshots omit input checksums and software versions.
     """
     output = Path(config.shared.output_root)
     snapshot = output / "config.resolved.yaml"

@@ -1,59 +1,44 @@
 # Workflow Overview
 
-ACID organizes microscopy analysis as a sequence of notebook-driven processing
-steps supported by reusable package modules in `src/acid`.
+ACID processes fixed-sample microscopy acquisitions through reusable modules in `src/acid`. Run stages interactively with the [refactored notebooks](notebooks.md) or orchestrate them with the [Snakemake pipeline](snakemake.md). The [API overview](../reference/api_reference/index.md) describes package responsibilities; the diagram below describes data flow.
 
-The README describes three broad workflow stages:
+## Pipeline flow
 
-1. Extract selected images and metadata.
-2. Segment nuclei and cells.
-3. Extract intensity measurements.
-
-The current repository splits the workflow across more focused notebooks:
-
-1. Extract fields of view.
-2. Split train/test data.
-3. Control image quality.
-4. Compute and apply background correction.
-5. Segment objects.
-6. Extract features.
-
-The stages can be run one at a time with the notebooks in
-`notebooks_refactored/` (see [Notebooks](notebooks.md)), or all at once with
-the Snakemake workflow in `workflow/`, which reads the same configuration and
-runs one job per raw file and per batch of fields of view, locally or as
-SLURM jobs on a cluster (see [Snakemake pipeline](snakemake.md)).
-
-## Pipeline Flow
-
-```text
-raw ND2 files
-    ↓
-field-of-view extraction and metadata preparation
-    ↓
-train/test split
-    ↓
-image quality control
-    ↓
-background estimation and correction
-    ↓
-nucleus/cell segmentation
-    ↓
-label filtering and cytosol mask generation
-    ↓
-feature extraction and global measurements
+```mermaid
+flowchart TD
+    YAML[Experiment YAML and packaged defaults] --> Config[Resolved configuration and output snapshot]
+    Raw[Raw ND2 acquisitions] --> Extract[FOV extraction]
+    Extract --> Images[Extracted FOV images]
+    Extract --> M1[part_1 metadata]
+    M1 --> Split[Dataset splitting]
+    Split --> M2[part_2 metadata]
+    M2 --> QC[Quality measurement and flags]
+    Images --> QC
+    QC --> M3[part_3 metadata and QC reports]
+    M3 --> Estimate[Background estimation]
+    Images --> Estimate
+    Estimate --> Background[Background functions and part_4a metadata]
+    Background --> Correct[Background correction]
+    Images --> Correct
+    Correct --> Corrected[Corrected FOV images and part_4b metadata]
+    Corrected --> Segment[Object segmentation]
+    Segment --> Masks[Label masks and part_5 metadata]
+    Masks --> Features[Feature extraction]
+    Corrected --> Features
+    Features --> Tables[Per-FOV feature tables and part_6 metadata]
+    Config -. settings for all stages .-> Extract
+    Config -.-> Split
+    Config -.-> QC
+    Config -.-> Estimate
+    Config -.-> Correct
+    Config -.-> Segment
+    Config -.-> Features
 ```
 
-## Working Metadata Table
+The diagram summarizes handoffs; row selection and failure handling are stage-specific. In the current workflow, QC, correction, and segmentation select training FOVs; background estimation uses unflagged FOVs. Feature extraction processes the supplied metadata rows. See the [configuration guide](../reference/configuration.md) and [Snakemake pipeline](snakemake.md) for selection and output rules.
 
-After field-of-view extraction, the README describes a metadata table named
-`metadata_df`. Later workflow stages update this table with segmentation,
-cytosol mask, and processing information.
+## Metadata and image identity
 
-The metadata table is the main link between raw files, extracted fields of view,
-segmentation masks, and final measurements.
+Stage metadata links acquisition identifiers and FOV filenames to corrected images, label masks, and feature tables. A successful metadata write does not imply that every FOV succeeded; inspect result records and failure reports. Notebook outputs can include date prefixes, while Snakemake uses stable stage metadata names.
 
-!!! warning "Workflow description under development"
-    The README states that some analysis-step descriptions were refactored from
-    a different project. The workflow pages keep those details visible but mark
-    inherited or stale names where needed.
+Acquisition axes must be read by name and preserved in metadata. Time points must not be interpreted as FOVs or channels. A workflow that cannot process multiple time points must reject that acquisition before writing derived results; configuration loading alone cannot establish compatibility.

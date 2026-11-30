@@ -1,3 +1,5 @@
+"""Verify refactored notebooks use the shared package APIs."""
+
 import ast
 import importlib
 import json
@@ -25,6 +27,7 @@ NEW_MODULES = [
 
 
 def code_cells(notebook):
+    """Yield executable Python sources from notebook code cells."""
     cells = json.loads(notebook.read_text())["cells"]
     for cell in cells:
         if cell["cell_type"] == "code":
@@ -41,6 +44,7 @@ def code_cells(notebook):
     ids=lambda path: path.name,
 )
 def test_refactored_notebooks_define_no_functions(notebook):
+    """Keep reusable implementations in package modules."""
     defined = [
         node.name
         for source in code_cells(notebook)
@@ -53,17 +57,19 @@ def test_refactored_notebooks_define_no_functions(notebook):
 
 @pytest.mark.parametrize("module", NEW_MODULES)
 def test_new_modules_import(module):
+    """Import the modules used by refactored notebooks."""
     importlib.import_module(module)
 
 
 def test_notebooks_use_shared_loader_and_output_metadata():
+    """Use shared configuration and snapshot APIs in every refactored notebook."""
     for path in (ROOT / "notebooks_refactored").glob("*.ipynb"):
         cells = json.loads(path.read_text())["cells"]
         code = "\n".join(
             "".join(c["source"]) for c in cells if c["cell_type"] == "code"
         )
         assert "config = load_config(CONFIG_FILE)" in code
-        assert "prepare_output(config)" in code
+        assert "ensure_config_snapshot(config)" in code
         assert (
             "metadata_directory = metadata_config.directory" in code
             or "Path(metadata_config.directory)" in code
@@ -80,6 +86,7 @@ def test_notebooks_use_shared_loader_and_output_metadata():
 
 
 def test_background_input_check_uses_selected_metadata_directory():
+    """Check background inputs against the selected metadata directory."""
     path = ROOT / "notebooks_refactored/part4_background_correction_pipeline.ipynb"
     cells = json.loads(path.read_text())["cells"]
     source = next(

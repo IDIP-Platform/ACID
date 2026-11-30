@@ -1,3 +1,5 @@
+"""Integration tests for pipeline commands."""
+
 import pandas as pd
 import pytest
 
@@ -6,13 +8,12 @@ from acid.pipeline.records import read_records
 
 
 def run(tmp_path, *args):
+    """Run a pipeline command with an absolute experiment override."""
     main(
         [
-            "--project-root",
-            str(tmp_path),
             args[0],
             "--config",
-            "configs/pipeline_test.yaml",
+            str(tmp_path / "configs/pipeline_test.yaml"),
             *args[1:],
         ]
     )
@@ -21,6 +22,7 @@ def run(tmp_path, *args):
 def test_measure_quality_command_writes_records_of_all_fovs(
     pipeline_config, pipeline_dataset, tmp_path
 ):
+    """Write one quality record per requested field of view."""
     output = tmp_path / "r.json"
 
     run(
@@ -39,6 +41,7 @@ def test_measure_quality_command_writes_records_of_all_fovs(
 
 
 def test_merge_extraction_command_concatenates_inputs(pipeline_config, tmp_path):
+    """Combine acquisition metadata in input order."""
     inputs = []
     for name in ("a", "b"):
         path = tmp_path / f"{name}.csv"
@@ -55,6 +58,7 @@ def test_merge_extraction_command_concatenates_inputs(pipeline_config, tmp_path)
 
 
 def test_merge_command_rejects_unknown_stage():
+    """Reject stages unsupported by the merge command."""
     with pytest.raises(SystemExit):
         build_parser().parse_args(
             [

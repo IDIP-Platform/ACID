@@ -1,3 +1,5 @@
+"""Shared synthetic image and configuration fixtures."""
+
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="session")
 def default_config():
     """Return the packaged default configuration (read-only)."""
-    return load_config(project_root=ROOT, preview=False)
+    return load_config()
 
 
 @pytest.fixture
@@ -56,6 +58,7 @@ def write_fov(tmp_path):
 
 @pytest.fixture
 def correction_config(stage_config, tmp_path):
+    """Return isolated background-correction settings."""
     config = stage_config("background_correction")
     config.image_saving.directory = str(tmp_path / "corrected")
     config.background_function_selection.background_function_strategy = 1
@@ -64,6 +67,7 @@ def correction_config(stage_config, tmp_path):
 
 @pytest.fixture
 def background_config(stage_config, tmp_path):
+    """Return isolated background-estimation settings."""
     config = stage_config("background_function_calculation")
     config.image_saving.directory = str(tmp_path / "backgrounds")
     return config
@@ -71,11 +75,13 @@ def background_config(stage_config, tmp_path):
 
 @pytest.fixture
 def feature_config(stage_config):
+    """Return editable feature-extraction settings."""
     return stage_config("feature_extraction")
 
 
 @pytest.fixture
 def segmentation_config(stage_config, tmp_path):
+    """Return isolated segmentation settings."""
     config = stage_config("object_segmentation")
     config.image_saving.directory = str(tmp_path / "masks")
     return config
@@ -83,6 +89,7 @@ def segmentation_config(stage_config, tmp_path):
 
 @pytest.fixture
 def extraction_config(stage_config, tmp_path):
+    """Return isolated acquisition-extraction settings."""
     config = stage_config("field_of_view_extraction")
     config.acquisitions.directory = str(tmp_path / "raw")
     config.image_saving.directory = str(tmp_path / "extracted")
@@ -91,4 +98,5 @@ def extraction_config(stage_config, tmp_path):
 
 @pytest.fixture
 def qc_config(stage_config):
+    """Return editable quality-control settings."""
     return stage_config("quality_control")

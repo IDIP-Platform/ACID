@@ -1,3 +1,5 @@
+"""Synthetic fixtures for pipeline integration tests."""
+
 from pathlib import Path
 
 import numpy as np
@@ -32,9 +34,7 @@ def make_pipeline_config(tmp_path):
             f'experiment:\n  id: "{experiment_id}"\n'
             'shared:\n  paths:\n    raw_acquisitions_dir: "raw"\n' + extra_yaml
         )
-        return load_config(
-            f"configs/{experiment_id}.yaml", project_root=tmp_path, preview=False
-        )
+        return load_config(directory / f"{experiment_id}.yaml")
 
     return _make
 
@@ -52,6 +52,7 @@ class SquareModel:
     version = "0.0"
 
     def eval(self, image, **kwargs):
+        """Segment a synthetic central square without a model dependency."""
         shape = tuple(
             size
             for axis, size in enumerate(image.shape)
@@ -64,6 +65,7 @@ class SquareModel:
 
 @pytest.fixture
 def square_model():
+    """Return a deterministic CPU-only segmentation model."""
     return SquareModel()
 
 
@@ -111,9 +113,11 @@ def pipeline_dataset(pipeline_config):
 
 @pytest.fixture
 def permissive_qc():
+    """Return thresholds that retain the synthetic fields of view."""
     return PERMISSIVE_QC
 
 
 @pytest.fixture
 def make_pipeline_dataset():
+    """Return the synthetic pipeline dataset writer."""
     return write_pipeline_dataset

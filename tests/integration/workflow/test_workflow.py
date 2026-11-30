@@ -29,7 +29,6 @@ def dry_run(project_root, experiment_id="pipeline_test", extra_args=()):
             "--dry-run",
             "--config",
             f"acid_config=configs/{experiment_id}.yaml",
-            f"project_root={project_root}",
             *extra_args,
         ],
         capture_output=True,
@@ -50,6 +49,7 @@ def planned_jobs(project_root, experiment_id="pipeline_test", extra_args=()):
 
 
 def test_dry_run_plans_one_extraction_job_per_acquisition(pipeline_config, tmp_path):
+    """Plan one extraction job per discovered acquisition."""
     experiment = tmp_path / "raw" / "experiment_A07.2"
     experiment.mkdir(parents=True)
     for well in (1, 2, 3):
@@ -77,6 +77,7 @@ def write_split_metadata(pipeline_config, tmp_path, make_pipeline_dataset):
 def test_dry_run_after_split_plans_one_job_per_batch(
     pipeline_config, tmp_path, make_pipeline_dataset
 ):
+    """Plan configured batches after the split checkpoint."""
     write_split_metadata(pipeline_config, tmp_path, make_pipeline_dataset)
 
     jobs = planned_jobs(tmp_path)
@@ -91,6 +92,7 @@ def test_dry_run_after_split_plans_one_job_per_batch(
 def test_dry_run_uses_batch_sizes_from_configfile(
     pipeline_config, tmp_path, make_pipeline_dataset
 ):
+    """Honor batch sizes supplied through workflow settings."""
     write_split_metadata(pipeline_config, tmp_path, make_pipeline_dataset)
     configfile = tmp_path / "batches.yaml"
     configfile.write_text(
@@ -109,6 +111,7 @@ def test_dry_run_uses_batch_sizes_from_configfile(
 def test_dry_run_ignores_raw_folder_once_part_1_exists(
     pipeline_config, tmp_path, make_pipeline_dataset
 ):
+    """Reuse extraction metadata after raw inputs become unavailable."""
     write_split_metadata(pipeline_config, tmp_path, make_pipeline_dataset)
     experiment = tmp_path / "raw" / "experiment_A07.9"
     experiment.mkdir()
@@ -121,6 +124,7 @@ def test_dry_run_ignores_raw_folder_once_part_1_exists(
 
 
 def test_dry_run_without_part_1_and_raw_files_fails_clearly(pipeline_config, tmp_path):
+    """Report missing acquisitions before planning processing jobs."""
     (tmp_path / "raw").mkdir()
 
     completed = dry_run(tmp_path)
@@ -130,6 +134,7 @@ def test_dry_run_without_part_1_and_raw_files_fails_clearly(pipeline_config, tmp
 
 
 def test_dry_run_quotes_paths_with_spaces(tmp_path):
+    """Quote absolute override filenames for worker commands."""
     root = tmp_path / "my project"
     (root / "configs").mkdir(parents=True)
     (root / "configs" / "spaced.yaml").write_text(
@@ -142,13 +147,14 @@ def test_dry_run_quotes_paths_with_spaces(tmp_path):
     completed = dry_run(root, "spaced", extra_args=("--printshellcmds",))
 
     assert completed.returncode == 0, completed.stderr + completed.stdout
-    assert f"--project-root '{root}'" in completed.stdout
+    assert f"--config '{root / 'configs/spaced.yaml'}'" in completed.stdout
 
 
 @pytest.mark.parametrize("profile", PROFILES, ids=lambda path: path.parent.name)
 def test_dry_run_with_profile(
     profile, pipeline_config, tmp_path, make_pipeline_dataset
 ):
+    """Plan the workflow using each supported resource profile."""
     write_split_metadata(pipeline_config, tmp_path, make_pipeline_dataset)
 
     jobs = planned_jobs(tmp_path, extra_args=("--profile", str(profile.parent)))

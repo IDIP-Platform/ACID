@@ -2,7 +2,7 @@
 
 Use this guide to configure **all stages of the refactored pipeline** with an experiment override in `configs/`. Packaged defaults live in `src/acid/config/default.yaml`. A field of view (FOV) is one image processed by the pipeline.
 
-**Current value** means the value shipped in the YAML, including interpolation expressions where shown. The loader resolves these references and normalizes directory paths against the project root. It is not necessarily a function's fallback default or a suitable scientific choice for every dataset. Accepted values below describe the current consumers; recommendations are marked explicitly. There is no complete schema validation when loading this file: some errors appear only during processing.
+**Current value** means the value shipped in the YAML, including interpolation expressions where shown. The loader resolves these references and anchors relative directory paths to the workspace containing the override's `configs/` folder, or to the current working directory when loading defaults only. Absolute paths remain unchanged. A shipped value is not necessarily a function's fallback default or a suitable scientific choice for every dataset. Accepted values below describe the current consumers; recommendations are marked explicitly. There is no complete schema validation when loading this file: some errors appear only during processing.
 
 ## Start here
 
@@ -39,7 +39,7 @@ Run these notebooks in order:
 
 - **4b:** `notebooks_refactored/part4_background_correction_pipeline.ipynb`
 - **5:** `notebooks_refactored/part5_segment_object.ipynb`
-- **6:** `notebooks_refactored/part6_extract_feature copy.ipynb`
+- **6:** `notebooks_refactored/part6_extract_feature.ipynb`
 
 Stages 4b and 5 explicitly select `"train"` in notebook code. Stage 6 processes all supplied metadata rows. Changing dataset label codes does **not** change which split those earlier notebooks select. Failed rows can remain in saved metadata with missing output references; a saved CSV alone does not prove every FOV succeeded.
 
@@ -48,26 +48,28 @@ Stages 4b and 5 explicitly select `"train"` in notebook code. Stage 6 processes 
 All refactored notebooks use the same loader. Select the same file in each stage:
 
 ```python
-from acid.config import load_config, prepare_output
+from pathlib import Path
 
-CONFIG_FILE = "configs/exp_001.yaml"  # None uses defaults only
+from acid.config import load_config, ensure_config_snapshot
+
+CONFIG_FILE = Path("/path/to/study/configs/exp_001.yaml")  # None uses defaults only
 config = load_config(CONFIG_FILE)
-prepare_output(config)
+ensure_config_snapshot(config)
 ```
 
 See the [Configuration API](api_reference/configuration-api.md) for the generated function signatures and docstrings.
 
-Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override; `exp_002.yaml` uses baseline processing. Each override must declare an `experiment.id` matching its filename stem. Optional title, description, author, created (quoted ISO date), and notes document the analysis. They do not change acquisition identifiers or filter input images.
+Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override. Each override must explicitly declare a valid `experiment.id`; it need not match the filename. Optional title, description, author, created (quoted ISO date), and notes document the analysis. They do not change acquisition identifiers or filter input images.
 
-Mappings merge recursively; omitted values inherit defaults and lists replace lists. Explicitly selected missing files and unknown keys raise errors. The loader checks fixed default types and selected stage constraints; it is not a complete scientific schema. Nullable defaults accept explicit values. Image-dependent constraints and input existence are checked by the processing stages.
+Mappings merge recursively; omitted values inherit defaults and lists replace lists. Explicitly selected missing files and unknown keys raise errors. The loader checks explicit field types and selected stage constraints; image-dependent scientific validity remains the responsibility of processing stages. Documented keyword mappings accept additional keys. Image-dependent constraints and input existence are checked by the processing stages.
 
-All relative directory paths resolve from the project root, discovered by walking up from the working directory to `pyproject.toml`. An explicit `project_root` can be passed for installations outside the repository. This replaces the previous configuration-directory path convention: update your input paths when migrating. The old `notebooks_refactored/config.yaml` has been moved into the package.
+An override must be directly inside the workspace’s `configs/` folder. Its parent workspace anchors every relative configured directory; absolute directories remain supported. With `CONFIG_FILE = None`, packaged defaults use the current working directory as the workspace. Relative override filenames are located from the working directory, so an absolute override path is convenient in notebooks. No repository discovery occurs. Loading is silent unless `show_config=True`, which prints the final resolved YAML to stdout after validation succeeds.
 
 `shared.output_root` defaults to `data/processed/${experiment.id}`. Corrected images, masks, features and reports derive from it. Extracted images default to `${shared.output_root}/extracted_fov` for the selected experiment. Background functions default to `${shared.output_root}/background_functions`: stage 4a produces them and stage 4b reads them for the selected experiment. Stage 4b does not calculate missing background functions. Both input paths can be overridden.
 
 All stages read and write metadata in one folder per experiment: `shared.paths.metadata_dir` defaults to `${shared.output_root}/metadata`. Each stage uses its `metadata.directory` for both reading and writing. Stage suffixes distinguish `part_4a.csv`, `part_4b.csv`, `part_5.csv` and `part_6.csv`. Different experiment configurations therefore keep their metadata separate. Automatic stage-filtered newest-file selection remains supported; pin exact input filenames when retaining multiple executions within the same folder. When starting at stage 4b, place existing stage-4a metadata in that experiment's metadata folder, or explicitly override the relevant input directory.
 
-`prepare_output` saves `config.resolved.yaml` before processing. Later stages must match that snapshot. Choose a new experiment file/ID or output root when changing settings. A missing or deleted snapshot is recreated from the current settings, even when the folder already contains data. This records settings for subsequent processing; it does not verify the settings used for existing files. Reusing identical settings is allowed and can overwrite stage outputs; this is not a run versioning system. Snapshots record configuration, not input checksums or software versions.
+`ensure_config_snapshot` saves `config.resolved.yaml` before processing. Later stages must match that snapshot. Choose a new experiment file/ID or output root when changing settings. A missing or deleted snapshot is recreated from the current settings, even when the folder already contains data. This records settings for subsequent processing; it does not verify the settings used for existing files. Reusing identical settings is allowed and can overwrite stage outputs; this is not a run versioning system. Snapshots record configuration, not input checksums or software versions.
 
 Notebook folders are unchanged, including the experimental notebooks. All seven notebooks in `notebooks_refactored/` use this loader. Their stored outputs were cleared to avoid displaying results from the previous configuration.
 

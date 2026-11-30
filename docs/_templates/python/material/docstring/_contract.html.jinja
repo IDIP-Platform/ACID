@@ -2,10 +2,12 @@
 {% import "language.html.jinja" as lang with context %}
 {% set section_title = (section.title or contract_title).rstrip(":") %}
 {% set section_id = html_id ~ "-" ~ section_title|lower|replace(" ", "-") %}
+{% set section_level = [heading_level + 1, 6]|min %}
 <div class="api-contract">
-  {% filter heading(heading_level + 1, id=section_id, class="api-contract-heading", skip_inventory=True) %}
+  {# Keep semantic headings and anchors without registering entries in the page ToC. #}
+  <h{{ section_level }} id="{{ section_id }}" class="api-contract-heading">
     {{ section_title }}
-  {% endfilter %}
+  </h{{ section_level }}>
   <div class="api-contract-table" role="region" aria-labelledby="{{ section_id }}" tabindex="0">
     <table aria-labelledby="{{ section_id }}">
       <tbody>

@@ -2,6 +2,8 @@
     options:
       members:
         - loader
+        - schema
+        - snapshot
       show_submodules: false
       summary:
         modules: true

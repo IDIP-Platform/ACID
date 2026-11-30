@@ -36,12 +36,7 @@ command again to continue after a failure or interruption.
 
 ## Configuration
 
-The only Snakemake setting is `acid_config`, the experiment file used by the
-notebooks (`configs/<experiment id>.yaml`, merged over the package defaults by
-`load_config`). All paths and scientific parameters come from this file. As in
-the notebooks, outputs go to `shared.output_root`, and a changed configuration
-needs a new experiment id: the first job stops if `config.resolved.yaml` in the
-output folder records different settings.
+The experiment setting is `acid_config`, an override directly inside the workspace’s `configs/` folder, merged over packaged defaults by `load_config`. Relative configured directories use that workspace; the workflow passes the absolute override filename to every job so worker working directories do not change path resolution. Outputs go to `shared.output_root`. The first job stops if an existing `config.resolved.yaml` records different settings; choose a new experiment ID or output root when retaining previous results.
 
 Two more files hold settings that do not change results, so they are not part
 of the ACID configuration:

@@ -84,6 +84,8 @@ nav = [
         { "acid.config" = [
           { "Overview" = "reference/api_reference/configuration-api.md" },
           { "loader.py" = "reference/api_reference/config/loader.md" },
+          { "schema.py" = "reference/api_reference/config/schema.md" },
+          { "snapshot.py" = "reference/api_reference/config/snapshot.md" },
         ] },
         { "acid.data_preparation" = [
           { "Overview" = "reference/api_reference/data-preparation.md" },

@@ -1,0 +1,27 @@
+{# Shared headerless table for callable contracts. #}
+{% import "language.html.jinja" as lang with context %}
+{% set section_title = (section.title or contract_title).rstrip(":") %}
+{% set section_id = html_id ~ "-" ~ section_title|lower|replace(" ", "-") %}
+{% set section_level = [heading_level + 1, 6]|min %}
+<div class="api-contract">
+  {# Keep semantic headings and anchors without registering entries in the page ToC. #}
+  <h{{ section_level }} id="{{ section_id }}" class="api-contract-heading">
+    {{ section_title }}
+  </h{{ section_level }}>
+  <div class="api-contract-table" role="region" aria-labelledby="{{ section_id }}" tabindex="0">
+    <table aria-labelledby="{{ section_id }}">
+      <tbody>
+        {% for item in section.value %}
+          <tr class="doc-section-item">
+            <th scope="row">{% block signature scoped %}{% endblock signature %}</th>
+            <td>
+              <div class="doc-md-description">
+                {{ item.description|convert_markdown(heading_level, html_id, autoref_hook=autoref_hook) }}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

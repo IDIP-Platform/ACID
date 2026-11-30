@@ -1,13 +1,27 @@
-"""Reproducible row-level splitting using the pipeline configuration."""
+"""Assign reproducible train, validation, and test labels to metadata rows.
+
+Configured fractions apply per row, so fields of view from one well may receive
+different labels. The input and row order are preserved.
+"""
 
 import math
+import warnings
 
 import numpy as np
 from sklearn.model_selection import train_test_split
 
 
 def split_dataset(dataframe, config):
-    """Return all rows in original order with configured train/validation/test codes."""
+    """Return metadata with configured train, validation, and test labels.
+
+    Deprecated: The packaged configuration does not support this helper.
+    """
+    warnings.warn(
+        "split_dataset is deprecated: the packaged configuration does not support "
+        "three-way splits.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     processing = config.processing
     if processing.split_unit != "metadata_row":
         raise ValueError("Only metadata_row splitting is supported")

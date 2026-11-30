@@ -186,3 +186,11 @@ notebooks/secondary_output/*
 notebooks_refactored/data/*
 notebooks_refactored/reports/*
 notebooks_refactored/secondary_output/*
+
+# Snakemake run state
+.snakemake/
+
+# Structurizr local layout state
+sdlc_docs/architecture/workspace.json
+sdlc_docs/architecture/.structurizr/
+sdlc_docs/architecture/down/

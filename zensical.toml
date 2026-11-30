@@ -73,22 +73,117 @@ nav = [
     { "Segmentation" = "workflows/segmentation.md" },
     { "Feature extraction" = "workflows/feature-extraction.md" },
     { "Notebooks" = "workflows/notebooks.md" },
+    { "Snakemake pipeline" = "workflows/snakemake.md" },
   ] },
   { "Dependencies" = "dependencies.md" },
   { "Reference" = [
-    { "Overview" = "reference/index.md" },
     { "Configuration" = "reference/configuration.md" },
-    { "Data preparation" = "reference/data-preparation.md" },
-    { "Image processing" = "reference/image-processing.md" },
-    { "Image quality control" = "reference/image-quality-control.md" },
-    { "Image measurement" = "reference/image-measurement.md" },
-    { "Feature extraction" = "reference/feature-extraction.md" },
-    { "Image visualization" = "reference/image-visualization.md" },
-    { "Utilities" = "reference/utilities.md" },
+    { "API Reference" = [
+      { "acid" = [
+        "reference/api_reference/index.md",
+        { "acid.config" = [
+          "reference/api_reference/config/index.md",
+          { "loader.py" = "reference/api_reference/config/loader.md" },
+          { "schema.py" = "reference/api_reference/config/schema.md" },
+          { "snapshot.py" = "reference/api_reference/config/snapshot.md" },
+        ] },
+        { "acid.data_preparation" = [
+          "reference/api_reference/data_preparation/index.md",
+          { "configured_split.py" = "reference/api_reference/data_preparation/configured_split.md" },
+          { "format_str.py" = "reference/api_reference/data_preparation/format_str.md" },
+          { "map_category.py" = "reference/api_reference/data_preparation/map_category.md" },
+          { "train_test_split.py" = "reference/api_reference/data_preparation/train_test_split.md" },
+        ] },
+        { "acid.feature_extraction" = [
+          "reference/api_reference/feature_extraction/index.md",
+          { "default_regionprops.py" = "reference/api_reference/feature_extraction/default_regionprops.md" },
+          { "extra_regionprops.py" = "reference/api_reference/feature_extraction/extra_regionprops.md" },
+          { "graycoprops_compiled.py" = "reference/api_reference/feature_extraction/graycoprops_compiled.md" },
+          { "measure_haralick.py" = "reference/api_reference/feature_extraction/measure_haralick.md" },
+          { "measure_hessian_matrix.py" = "reference/api_reference/feature_extraction/measure_hessian_matrix.md" },
+          { "measure_intensity_correlation.py" = "reference/api_reference/feature_extraction/measure_intensity_correlation.md" },
+          { "measure_object_instensity.py" = "reference/api_reference/feature_extraction/measure_object_instensity.md" },
+          { "measure_structure_tensor.py" = "reference/api_reference/feature_extraction/measure_structure_tensor.md" },
+          { "pipeline.py" = "reference/api_reference/feature_extraction/pipeline.md" },
+        ] },
+        { "acid.image_measurement" = [
+          "reference/api_reference/image_measurement/index.md",
+          { "measure_glob_image_stat.py" = "reference/api_reference/image_measurement/measure_glob_image_stat.md" },
+          { "measure_local_image_stat.py" = "reference/api_reference/image_measurement/measure_local_image_stat.md" },
+        ] },
+        { "acid.image_processing" = [
+          "reference/api_reference/image_processing/index.md",
+          { "calculate_background_function.py" = "reference/api_reference/image_processing/calculate_background_function.md" },
+          { "correct_background.py" = "reference/api_reference/image_processing/correct_background.md" },
+          { "extract_metadata.py" = "reference/api_reference/image_processing/extract_metadata.md" },
+          { "filter_image.py" = "reference/api_reference/image_processing/filter_image.md" },
+          { "fov_extraction.py" = "reference/api_reference/image_processing/fov_extraction.md" },
+          { "make_imagej_metadata.py" = "reference/api_reference/image_processing/make_imagej_metadata.md" },
+          { "name_metadata.py" = "reference/api_reference/image_processing/name_metadata.md" },
+          { "rescale_intensity.py" = "reference/api_reference/image_processing/rescale_intensity.md" },
+          { "resize_image.py" = "reference/api_reference/image_processing/resize_image.md" },
+          { "save_metadata.py" = "reference/api_reference/image_processing/save_metadata.md" },
+          { "segmentation_preprocessing.py" = "reference/api_reference/image_processing/segmentation_preprocessing.md" },
+          { "acid.image_processing.background" = "reference/api_reference/image_processing/background/index.md" },
+        ] },
+        { "acid.image_quality_control" = [
+          "reference/api_reference/image_quality_control/index.md",
+          { "display_qc.py" = "reference/api_reference/image_quality_control/display_qc.md" },
+          { "flag_column.py" = "reference/api_reference/image_quality_control/flag_column.md" },
+          { "fov_quality.py" = "reference/api_reference/image_quality_control/fov_quality.md" },
+          { "local_qc.py" = "reference/api_reference/image_quality_control/local_qc.md" },
+          { "measure_blur_effect.py" = "reference/api_reference/image_quality_control/measure_blur_effect.md" },
+          { "measure_laplacian_var.py" = "reference/api_reference/image_quality_control/measure_laplacian_var.md" },
+          { "measure_mean_over_std.py" = "reference/api_reference/image_quality_control/measure_mean_over_std.md" },
+          { "measure_percentil_fraction_stat.py" = "reference/api_reference/image_quality_control/measure_percentil_fraction_stat.md" },
+          { "measure_percentile_fraction.py" = "reference/api_reference/image_quality_control/measure_percentile_fraction.md" },
+          { "measure_plls.py" = "reference/api_reference/image_quality_control/measure_plls.md" },
+        ] },
+        { "acid.image_visualization" = [
+          "reference/api_reference/image_visualization/index.md",
+          { "display_illumination_correction.py" = "reference/api_reference/image_visualization/display_illumination_correction.md" },
+        ] },
+        { "acid.io" = [
+          "reference/api_reference/io/index.md",
+          { "image_loading.py" = "reference/api_reference/io/image_loading.md" },
+        ] },
+        { "acid.pipeline" = [
+          "reference/api_reference/pipeline/index.md",
+          { "cli.py" = "reference/api_reference/pipeline/cli.md" },
+          { "fov_jobs.py" = "reference/api_reference/pipeline/fov_jobs.md" },
+          { "merge_jobs.py" = "reference/api_reference/pipeline/merge_jobs.md" },
+          { "records.py" = "reference/api_reference/pipeline/records.md" },
+        ] },
+        { "acid.segmentation" = [
+          "reference/api_reference/segmentation/index.md",
+          { "base.py" = "reference/api_reference/segmentation/base.md" },
+          { "pipeline.py" = "reference/api_reference/segmentation/pipeline.md" },
+          { "registry.py" = "reference/api_reference/segmentation/registry.md" },
+          { "acid.segmentation.models" = "reference/api_reference/segmentation/models/index.md" },
+        ] },
+        { "acid.utils" = [
+          "reference/api_reference/utils/index.md",
+          { "fov_axis_utils.py" = "reference/api_reference/utils/fov_axis_utils.md" },
+          { "get_defaults.py" = "reference/api_reference/utils/get_defaults.md" },
+          { "label_image_utils.py" = "reference/api_reference/utils/label_image_utils.md" },
+          { "listdirNHF.py" = "reference/api_reference/utils/listdirNHF.md" },
+          { "miscellaneous_utils.py" = "reference/api_reference/utils/miscellaneous_utils.md" },
+          { "mksubdir.py" = "reference/api_reference/utils/mksubdir.md" },
+          { "natural_image.py" = "reference/api_reference/utils/natural_image.md" },
+          { "open_image.py" = "reference/api_reference/utils/open_image.md" },
+          { "row_processing.py" = "reference/api_reference/utils/row_processing.md" },
+          { "save_image.py" = "reference/api_reference/utils/save_image.md" },
+          { "str_utils.py" = "reference/api_reference/utils/str_utils.md" },
+          { "acid.utils.filesystem" = "reference/api_reference/utils/filesystem/index.md" },
+          { "acid.utils.metadata" = "reference/api_reference/utils/metadata/index.md" },
+        ] },
+      ] },
+    ] },
   ] },
   { "Community" = [
     { "Contributing" = "community/contribute.md" },
     { "Docstring guide" = "community/docstrings.md" },
+    { "API documentation roadmap" = "community/api-documentation-roadmap.md" },
     { "Markdown guide" = "community/markdown.md" },
   ] },
 ]
@@ -351,14 +446,35 @@ link = "https://github.com/IDIP-Platform/ACID"
 # ----------------------------------------------------------------------------
 # API reference generation from Python docstrings.
 # ----------------------------------------------------------------------------
+[project.plugins.mkdocstrings]
+custom_templates = "docs/_templates"
+
+[project.plugins.redirects.redirect_maps]
+"reference/api_reference/configuration-api.md" = "reference/api_reference/config/index.md"
+"reference/api_reference/data-preparation.md" = "reference/api_reference/data_preparation/index.md"
+"reference/api_reference/feature-extraction.md" = "reference/api_reference/feature_extraction/index.md"
+"reference/api_reference/image-io.md" = "reference/api_reference/io/index.md"
+"reference/api_reference/image-measurement.md" = "reference/api_reference/image_measurement/index.md"
+"reference/api_reference/image-processing.md" = "reference/api_reference/image_processing/index.md"
+"reference/api_reference/image-quality-control.md" = "reference/api_reference/image_quality_control/index.md"
+"reference/api_reference/image-visualization.md" = "reference/api_reference/image_visualization/index.md"
+"reference/api_reference/utilities.md" = "reference/api_reference/utils/index.md"
+
 [project.plugins.mkdocstrings.handlers.python]
 inventories = ["https://docs.python.org/3/objects.inv"]
 paths = ["src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"
+docstring_section_style = "table"
 inherited_members = true
-show_source = false
+separate_signature = true
+show_signature_annotations = true
+show_root_heading = true
+show_root_full_path = false
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+show_source = true
 
 # ----------------------------------------------------------------------------
 # In this section you can configure the Markdown extensions that are used when

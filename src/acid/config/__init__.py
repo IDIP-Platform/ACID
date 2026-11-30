@@ -1,5 +1,6 @@
-"""Shared configuration interface for notebooks and scripts."""
+"""Load experiment configuration and record output settings."""
 
-from .loader import load_config, prepare_output
+from .loader import load_config
+from .snapshot import ensure_config_snapshot
 
-__all__ = ["load_config", "prepare_output"]
+__all__ = ["ensure_config_snapshot", "load_config"]

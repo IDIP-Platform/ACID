@@ -1,17 +1,19 @@
 import os
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import tifffile
 import numpy as np
 import pandas as pd
 import napari
 import seaborn as sns
 
-def high_low_QC_fov(metadata_df,
-                    qc_clm,
-                    fov_clm,
-                    ch_measurement_sep,
-                    fov_dir,
-                    channel_ax):
-    
+
+def high_low_QC_fov(
+    metadata_df, qc_clm, fov_clm, ch_measurement_sep, fov_dir, channel_ax
+):
+
     # copy the metadata dataframe
     metadata_df_copy = metadata_df.copy()
 
@@ -29,31 +31,39 @@ def high_low_QC_fov(metadata_df,
     img_high = tifffile.imread(os.path.join(fov_dir, str(fov_row_high)))
 
     # select the channel to visualize
-    img_low = img_low.take(indices=int(qc_clm.split(sep=ch_measurement_sep)[-1]), axis=channel_ax)
-    img_high = img_high.take(indices=int(qc_clm.split(sep=ch_measurement_sep)[-1]), axis=channel_ax)
-            
+    img_low = img_low.take(
+        indices=int(qc_clm.split(sep=ch_measurement_sep)[-1]), axis=channel_ax
+    )
+    img_high = img_high.take(
+        indices=int(qc_clm.split(sep=ch_measurement_sep)[-1]), axis=channel_ax
+    )
+
     return img_low, img_high, fov_row_low, fov_row_high
 
 
-def display_high_low_qc(metadata_df,
-               napari_viewer,
-               qc_clm_collection,
-               fov_clm,
-               ch_measurement_sep,
-               fov_dir,
-               channel_ax):
+def display_high_low_qc(
+    metadata_df,
+    napari_viewer,
+    qc_clm_collection,
+    fov_clm,
+    ch_measurement_sep,
+    fov_dir,
+    channel_ax,
+):
 
     # try to visualize fields of view with min-max QCs in napari
     try:
         for col in qc_clm_collection:
             print(col)
             # get images with highest and lowest QC values
-            img_low, img_high, fov_row_low, fov_row_high = high_low_QC_fov(metadata_df,
-                                                                        qc_clm=col,
-                                                                        fov_clm=fov_clm,
-                                                                        ch_measurement_sep=ch_measurement_sep,
-                                                                        fov_dir=fov_dir,
-                                                                        channel_ax=channel_ax)
+            img_low, img_high, fov_row_low, fov_row_high = high_low_QC_fov(
+                metadata_df,
+                qc_clm=col,
+                fov_clm=fov_clm,
+                ch_measurement_sep=ch_measurement_sep,
+                fov_dir=fov_dir,
+                channel_ax=channel_ax,
+            )
             print(img_low.shape, img_high.shape)
 
             # visualize using napari
@@ -67,42 +77,52 @@ def display_high_low_qc(metadata_df,
         print("could not visualize fields of view with min-max QCs in napari")
 
 
-def display_qc(df_to_display,
-               napari_viewer,
-               metadata_df,
-               fov_column_name,
-               fov_directory,
-               channel_to_display,
-               channel_axis,
-               qc_to_display,
-               ch_measurement_separator):
+def display_qc(
+    df_to_display,
+    napari_viewer,
+    metadata_df,
+    fov_column_name,
+    fov_directory,
+    channel_to_display,
+    channel_axis,
+    qc_to_display,
+    ch_measurement_separator,
+):
 
     for row in df_to_display.index:
-
         # get the fov name
-        fov_to_display_name= metadata_df.loc[row, fov_column_name]
+        fov_to_display_name = metadata_df.loc[row, fov_column_name]
 
         # open the images
-        fov_to_display = tifffile.imread(os.path.join(fov_directory, str(fov_to_display_name)))
+        fov_to_display = tifffile.imread(
+            os.path.join(fov_directory, str(fov_to_display_name))
+        )
 
         # select the channel to visualize
-        fov_ch_to_display = fov_to_display.take(indices=channel_to_display, axis=channel_axis)
+        fov_ch_to_display = fov_to_display.take(
+            indices=channel_to_display, axis=channel_axis
+        )
 
         # visualize using napari
-        napari_viewer.add_image(fov_ch_to_display, name=f"{qc_to_display}: {metadata_df.loc[row, f"{qc_to_display}{ch_measurement_separator}{channel_to_display}"]}, {fov_to_display_name}")
+        napari_viewer.add_image(
+            fov_ch_to_display,
+            name=f"{qc_to_display}: {metadata_df.loc[row, f'{qc_to_display}{ch_measurement_separator}{channel_to_display}']}, {fov_to_display_name}",
+        )
 
 
-def plot_qc_by_channel_condition(metadata_df,
-                              qc_clm,
-                              condition_clm,
-                              ax,
-                              num_channels,
-                              ch_measurement_separator="-",
-                              violin_kws=None,
-                              strip_kws=None,
-                              fig=None,
-                              common_xlabel=None,
-                              common_ylabel=None):
+def plot_qc_by_channel_condition(
+    metadata_df,
+    qc_clm,
+    condition_clm,
+    ax,
+    num_channels,
+    ch_measurement_separator="-",
+    violin_kws=None,
+    strip_kws=None,
+    fig=None,
+    common_xlabel=None,
+    common_ylabel=None,
+):
     """Plot QC violin+strip per channel grouped by channel and condition.
 
     Parameters
@@ -124,7 +144,7 @@ def plot_qc_by_channel_condition(metadata_df,
         strip_kws = {"color": "black", "size": 3}
 
     # ensure no 'ax' key is provided in kws (ax is passed explicitly)
-    assert 'ax' not in violin_kws and 'ax' not in strip_kws, (
+    assert "ax" not in violin_kws and "ax" not in strip_kws, (
         "Do not pass 'ax' inside violin_kws or strip_kws; ax is provided by the caller."
     )
 
@@ -139,8 +159,20 @@ def plot_qc_by_channel_condition(metadata_df,
 
     for ch in range(num_channels):
         ch_qc_column_name = f"{qc_clm}{ch_measurement_separator}{ch}"
-        sns.violinplot(x=condition_clm, y=ch_qc_column_name, data=metadata_df, ax=ax[ch], **violin_kws)
-        sns.stripplot(x=condition_clm, y=ch_qc_column_name, data=metadata_df, ax=ax[ch], **strip_kws)
+        sns.violinplot(
+            x=condition_clm,
+            y=ch_qc_column_name,
+            data=metadata_df,
+            ax=ax[ch],
+            **violin_kws,
+        )
+        sns.stripplot(
+            x=condition_clm,
+            y=ch_qc_column_name,
+            data=metadata_df,
+            ax=ax[ch],
+            **strip_kws,
+        )
         ax[ch].set_title(f"{qc_clm} for channel {ch} and {condition_clm}")
         ax[ch].set_xlabel(f"{condition_clm}")
         ax[ch].set_ylabel(f"{qc_clm}")
@@ -158,10 +190,87 @@ def plot_qc_by_channel_condition(metadata_df,
             try:
                 fig.supxlabel(common_xlabel)
             except Exception:
-                fig.text(0.5, 0.02, common_xlabel, ha='center')
+                fig.text(0.5, 0.02, common_xlabel, ha="center")
 
         if common_ylabel is not None:
             try:
                 fig.supylabel(common_ylabel)
             except Exception:
-                fig.text(0.02, 0.5, common_ylabel, va='center', rotation='vertical')
+                fig.text(0.02, 0.5, common_ylabel, va="center", rotation="vertical")
+
+
+def plot_quality(
+    metadata_df: pd.DataFrame,
+    mean_columns: list[str],
+    skew_columns: list[str],
+    num_channels: int,
+    cfg,
+    project_name: str,
+) -> None:
+    """Plot QC distributions and optionally save them as images.
+
+    Draws four figures: mean over standard deviation per channel, normalized
+    intensity skewness per channel, and mean over standard deviation per
+    channel grouped by experiment and by well. Each figure is saved as
+    `<date>_<project>_<savingword><graph_suffix>` when `save_graphs` is true,
+    then all figures are shown with `plt.show()`.
+
+    Args:
+        metadata_df (pd.DataFrame): Metadata with the QC columns from
+            `measure_quality`.
+        mean_columns (list[str]): Mean-over-std column names, one per channel.
+        skew_columns (list[str]): Skewness column names, one per channel.
+        num_channels (int): Number of channels (rows of the grouped figures).
+        cfg (DictConfig): The `quality_control` section. Reads
+            `graphs_saving.*` (`save_graphs`, `graph_saving_directory`,
+            `graph_date_format`, `graph_suffix` and the four `*_savingword`
+            entries) and, in `metadata.dataframe_columns`,
+            `experiment_column_name`, `well_column_name`,
+            `mean_over_std_column_name` and `channel_measurement_separator`.
+        project_name (str): Project name inserted into the file names.
+    """
+    graphs = cfg.graphs_saving
+    output = Path(graphs.graph_saving_directory)
+    if graphs.save_graphs:
+        output.mkdir(parents=True, exist_ok=True)
+    figures = []
+    for columns, title, word in (
+        (
+            mean_columns,
+            "Mean / standard deviation",
+            graphs.mean_over_std_per_channel_savingword,
+        ),
+        (
+            skew_columns,
+            "Normalized intensity skewness",
+            graphs.skewness_per_channel_savingword,
+        ),
+    ):
+        fig, ax = plt.subplots(figsize=(8, 6))
+        sns.violinplot(data=metadata_df[columns], ax=ax, inner=None)
+        sns.stripplot(data=metadata_df[columns], ax=ax, color="black", size=3)
+        ax.set_title(title)
+        ax.tick_params(axis="x", labelrotation=90)
+        figures.append((fig, word))
+    columns = cfg.metadata.dataframe_columns
+    for condition, word in (
+        (columns.experiment_column_name, graphs.mean_over_std_per_ch_exp_savingword),
+        (columns.well_column_name, graphs.mean_over_std_per_ch_well_savingword),
+    ):
+        fig, axes = plt.subplots(
+            num_channels, 1, figsize=(10, 5 * num_channels), squeeze=False
+        )
+        plot_qc_by_channel_condition(
+            metadata_df=metadata_df,
+            qc_clm=columns.mean_over_std_column_name,
+            condition_clm=condition,
+            ax=axes[:, 0],
+            num_channels=num_channels,
+            ch_measurement_separator=columns.channel_measurement_separator,
+        )
+        figures.append((fig, word))
+    for fig, word in figures:
+        if graphs.save_graphs:
+            filename = f"{datetime.now().astimezone().strftime(graphs.graph_date_format)}_{project_name}_{word}{graphs.graph_suffix}"
+            fig.savefig(output / filename, bbox_inches="tight")
+    plt.show()

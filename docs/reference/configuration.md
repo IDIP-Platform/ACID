@@ -1,13 +1,8 @@
 # Configuration
 
-Use this guide to configure **all stages of the refactored pipeline** in `src/acid/config/default.yaml`. A field of view
-(FOV) is one image processed by the pipeline.
+Use this guide to configure **all stages of the refactored pipeline** with an experiment override in `configs/`. Packaged defaults live in `src/acid/config/default.yaml`. A field of view (FOV) is one image processed by the pipeline.
 
-**Current value** means the value shipped in the YAML, including resolved shared
-references. It is not necessarily a function's fallback default or a suitable
-scientific choice for every dataset. Accepted values below describe the current
-consumers; recommendations are marked explicitly. There is no complete schema
-validation when loading this file: some errors appear only during processing.
+**Current value** means the value shipped in the YAML, including interpolation expressions where shown. The loader resolves these references and anchors relative directory paths to the workspace containing the override's `configs/` folder, or to the current working directory when loading defaults only. Absolute paths remain unchanged. A shipped value is not necessarily a function's fallback default or a suitable scientific choice for every dataset. Accepted values below describe the current consumers; recommendations are marked explicitly. There is no complete schema validation when loading this file: some errors appear only during processing.
 
 ## Start here
 
@@ -27,9 +22,7 @@ validation when loading this file: some errors appear only during processing.
 
 ### Inputs and outputs
 
-The names below are metadata suffixes used for automatic selection, not complete
-filenames. With the shipped naming settings, a metadata filename resembles
-`20260918_ACID_metadata_part_4b.csv`.
+The names below are metadata suffixes used for automatic selection, not complete filenames. With the shipped naming settings, a metadata filename resembles `20260918_ACID_metadata_part_4b.csv`.
 
 <div class="configuration-table" role="region" aria-label="Inputs and outputs parameters 1" tabindex="0" markdown="1">
 
@@ -46,79 +39,43 @@ Run these notebooks in order:
 
 - **4b:** `notebooks_refactored/part4_background_correction_pipeline.ipynb`
 - **5:** `notebooks_refactored/part5_segment_object.ipynb`
-- **6:** `notebooks_refactored/part6_extract_feature copy.ipynb`
+- **6:** `notebooks_refactored/part6_extract_feature.ipynb`
 
-Stages 4b and 5 explicitly select `"train"` in notebook code. Stage 6 processes
-all supplied metadata rows. Changing dataset label codes does **not** change which
-split those earlier notebooks select. Failed rows can remain in saved metadata
-with missing output references; a saved CSV alone does not prove every FOV succeeded.
+Stages 4b and 5 explicitly select `"train"` in notebook code. Stage 6 processes all supplied metadata rows. Changing dataset label codes does **not** change which split those earlier notebooks select. Failed rows can remain in saved metadata with missing output references; a saved CSV alone does not prove every FOV succeeded.
 
 ### Experiment overrides and loading
 
 All refactored notebooks use the same loader. Select the same file in each stage:
 
 ```python
-from acid.config import load_config, prepare_output
+from pathlib import Path
 
-CONFIG_FILE = "configs/exp_001.yaml"  # None uses defaults only
+from acid.config import load_config, ensure_config_snapshot
+
+CONFIG_FILE = Path("/path/to/study/configs/exp_001.yaml")  # None uses defaults only
 config = load_config(CONFIG_FILE)
-prepare_output(config)
+ensure_config_snapshot(config)
 ```
 
-Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files
-in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override;
-`exp_002.yaml` uses baseline processing. Each override must declare an
-`experiment.id` matching its filename stem. Optional title, description, author,
-created (quoted ISO date), and notes document the analysis. They do not change
-acquisition identifiers or filter input images.
+See the [Configuration API](api_reference/config/index.md) for the generated function signatures and docstrings.
 
-Mappings merge recursively; omitted values inherit defaults and lists replace
-lists. Explicitly selected missing files and unknown keys raise errors. The loader
-checks fixed default types and selected stage constraints; it is not a complete
-scientific schema. Nullable defaults accept explicit values. Image-dependent
-constraints and input existence are checked by the processing stages.
+Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override. Each override must explicitly declare a valid `experiment.id`; it need not match the filename. Optional title, description, author, created (quoted ISO date), and notes document the analysis. They do not change acquisition identifiers or filter input images.
 
-All relative directory paths resolve from the project root, discovered by walking
-up from the working directory to `pyproject.toml`. An explicit `project_root` can
-be passed for installations outside the repository. This replaces the previous
-configuration-directory path convention: update your input paths when migrating.
-The old `notebooks_refactored/config.yaml` has been moved into the package.
+Mappings merge recursively; omitted values inherit defaults and lists replace lists. Explicitly selected missing files and unknown keys raise errors. The loader checks explicit field types and selected stage constraints; image-dependent scientific validity remains the responsibility of processing stages. Documented keyword mappings accept additional keys. Image-dependent constraints and input existence are checked by the processing stages.
 
-`shared.output_root` defaults to `data/processed/${experiment.id}`. Corrected
-images, masks, features and reports derive from it. Extracted
-images default to `${shared.output_root}/extracted_fov` for the selected
-experiment. Background functions default to
-`${shared.output_root}/background_functions`: stage 4a produces them and stage 4b
-reads them for the selected experiment. Stage 4b does not calculate missing
-background functions. Both input paths can be overridden.
+An override must be directly inside the workspace’s `configs/` folder. Its parent workspace anchors every relative configured directory; absolute directories remain supported. With `CONFIG_FILE = None`, packaged defaults use the current working directory as the workspace. Relative override filenames are located from the working directory, so an absolute override path is convenient in notebooks. No repository discovery occurs. Loading is silent unless `show_config=True`, which prints the final resolved YAML to stdout after validation succeeds.
 
-All stages read and write metadata in one folder per experiment:
-`shared.paths.metadata_dir` defaults to `${shared.output_root}/metadata`.
-Each stage uses its `metadata.directory` for both reading and writing. Stage
-suffixes distinguish `part_4a.csv`, `part_4b.csv`, `part_5.csv` and `part_6.csv`.
-Different experiment configurations therefore keep their metadata separate.
-Automatic stage-filtered newest-file selection remains supported; pin exact
-input filenames when retaining multiple executions within the same folder.
-When starting at stage 4b, place existing stage-4a metadata in that experiment's
-metadata folder, or explicitly override the relevant input directory.
+`shared.output_root` defaults to `data/processed/${experiment.id}`. Corrected images, masks, features and reports derive from it. Extracted images default to `${shared.output_root}/extracted_fov` for the selected experiment. Background functions default to `${shared.output_root}/background_functions`: stage 4a produces them and stage 4b reads them for the selected experiment. Stage 4b does not calculate missing background functions. Both input paths can be overridden.
 
-`prepare_output` saves `config.resolved.yaml` before processing. Later stages must
-match that snapshot. Choose a new experiment file/ID or output root when changing
-settings. A missing or deleted snapshot is recreated from the current settings,
-even when the folder already contains data. This records settings for subsequent
-processing; it does not verify the settings used for existing files. Reusing
-identical settings is allowed and can overwrite stage outputs; this is not a run
-versioning system. Snapshots record configuration, not input checksums or software
-versions.
+All stages read and write metadata in one folder per experiment: `shared.paths.metadata_dir` defaults to `${shared.output_root}/metadata`. Each stage uses its `metadata.directory` for both reading and writing. Stage suffixes distinguish `part_4a.csv`, `part_4b.csv`, `part_5.csv` and `part_6.csv`. Different experiment configurations therefore keep their metadata separate. Automatic stage-filtered newest-file selection remains supported; pin exact input filenames when retaining multiple executions within the same folder. When starting at stage 4b, place existing stage-4a metadata in that experiment's metadata folder, or explicitly override the relevant input directory.
 
-Notebook folders are unchanged, including the experimental notebooks. All seven
-notebooks in `notebooks_refactored/` use this loader. Their stored outputs
-were cleared to avoid displaying results from the previous configuration.
+`ensure_config_snapshot` saves `config.resolved.yaml` before processing. Later stages must match that snapshot. Choose a new experiment file/ID or output root when changing settings. A missing or deleted snapshot is recreated from the current settings, even when the folder already contains data. This records settings for subsequent processing; it does not verify the settings used for existing files. Reusing identical settings is allowed and can overwrite stage outputs; this is not a run versioning system. Snapshots record configuration, not input checksums or software versions.
+
+Notebook folders are unchanged, including the experimental notebooks. All seven notebooks in `notebooks_refactored/` use this loader. Their stored outputs were cleared to avoid displaying results from the previous configuration.
 
 ## Shared settings
 
-On smaller screens, scroll tables sideways to see all columns. You can also focus
-a table with Tab and use the arrow keys.
+On smaller screens, scroll tables sideways to see all columns. You can also focus a table with Tab and use the arrow keys.
 { .table-scroll-hint }
 
 ### Directories
@@ -130,27 +87,24 @@ a table with Tab and use the arrow keys.
 | Parameter | Accepted values / constraints | Current value | Meaning |
 | --- | --- | --- | --- |
 | `extracted_fov_dir` | Existing image directory | `${shared.output_root}/extracted_fov` | Stage 4b input images. |
-| `background_functions_dir` | Existing background directory | `data/processed/background_functions` | Stage 4b background images; no background estimation is performed by 4b. |
-| `corrected_fov_dir` | Writable output / subsequent input directory | `data/processed/corrected_fov` | Stage 4b output; stages 5 and 6 input. |
-| `segmentation_masks_dir` | Writable output / subsequent input directory | `data/processed/segmentation_masks` | Stage 5 output; stage 6 input. |
-| `feature_tables_dir` | Writable output directory | `data/processed/feature_tables` | Stage 6 per-FOV CSVs. |
+| `background_functions_dir` | Existing background directory | `${shared.output_root}/background_functions` | Stage 4b background images; no background estimation is performed by 4b. |
+| `corrected_fov_dir` | Writable output / subsequent input directory | `${shared.output_root}/corrected_fov` | Stage 4b output; stages 5 and 6 input. |
+| `segmentation_masks_dir` | Writable output / subsequent input directory | `${shared.output_root}/segmentation_masks` | Stage 5 output; stage 6 input. |
+| `feature_tables_dir` | Writable output directory | `${shared.output_root}/feature_tables` | Stage 6 per-FOV CSVs. |
 | `metadata_dir` | Directory containing input metadata; writable for output | `${shared.output_root}/metadata` | Metadata handoffs between stages. |
-| `background_correction_reports_dir` | Writable directory | `reports/background_correction` | Stage 4b plots when saving is enabled. |
+| `background_correction_reports_dir` | Writable directory | `${shared.output_root}/reports/background_correction` | Stage 4b plots when saving is enabled. |
 | `raw_acquisitions_dir` | Directory-path string | `data/raw` | Extraction and plate-layout input. |
-| `quality_control_reports_dir` | Directory-path string | `reports/quality_control` | QC reports. |
-| `background_function_reports_dir` | Directory-path string | `reports/background_functions` | Background-function reports. |
+| `quality_control_reports_dir` | Directory-path string | `${shared.output_root}/reports/quality_control` | QC reports. |
+| `background_function_reports_dir` | Directory-path string | `${shared.output_root}/reports/background_functions` | Background-function reports. |
 
 </div>
 
 
-Keep output directories separate from original images. Output names are
-predictable and repeated runs can overwrite existing outputs; choose different
-output locations when retaining multiple configurations' results.
+Keep output directories separate from original images. Output names are predictable and repeated runs can overwrite existing outputs; choose different output locations when retaining multiple configurations' results.
 
 ### File selection
 
-**YAML path:** `shared.file_selection`, referenced by each stage's
-`metadata.file_selection` and stage 4b's `background_function_selection.file_selection`.
+**YAML path:** `shared.file_selection`, referenced by each stage's `metadata.file_selection` and stage 4b's `background_function_selection.file_selection`.
 
 <div class="configuration-table" role="region" aria-label="File selection parameters 3" tabindex="0" markdown="1">
 
@@ -178,25 +132,17 @@ output locations when retaining multiple configurations' results.
 </div>
 
 
-Automatic metadata selection considers visible regular files matching these
-filters. No candidates causes an error. An explicit metadata filename bypasses
-the filters and date-selection settings; the file must exist. Date parsing must
-succeed for candidates when using filename dates. Pin a filename to avoid
-ambiguity, including when several candidates have the same date.
+Automatic metadata selection considers visible regular files matching these filters. No candidates causes an error. An explicit metadata filename bypasses the filters and date-selection settings; the file must exist. Date parsing must succeed for candidates when using filename dates. Pin a filename to avoid ambiguity, including when several candidates have the same date.
 
-**Example 1 — pin an exact metadata file.** Replace only `filename` inside the
-existing `background_correction.metadata.file_selection` block:
+**Example 1 — pin an exact metadata file.** Replace only `filename` inside the existing `background_correction.metadata.file_selection` block:
 
 ```yaml
 filename: "20260918_ACID_metadata_part_4a.csv"
 ```
 
-Do this independently for stages 5 and 6 with their respective input metadata.
-Do not pin `shared.file_selection.filename` to one stage's CSV: that value is
-also inherited by other stages and background image selection.
+Do this independently for stages 5 and 6 with their respective input metadata. Do not pin `shared.file_selection.filename` to one stage's CSV: that value is also inherited by other stages and background image selection.
 
-**Example 2 — select by filename date.** Replace these entries inside the same
-existing block, preserving `include` and `exclude`:
+**Example 2 — select by filename date.** Replace these entries inside the same existing block, preserving `include` and `exclude`:
 
 ```yaml
 filename: "default"
@@ -207,10 +153,7 @@ filename_date_position: 0
 filename_date_format: "%Y%m%d"
 ```
 
-Between matching files `20260917_ACID_metadata_part_4a.csv` and
-`20260918_ACID_metadata_part_4a.csv`, this chooses the second. Modification-time
-selection can change after files are copied or edited; filename-date selection
-avoids that particular dependency.
+Between matching files `20260917_ACID_metadata_part_4a.csv` and `20260918_ACID_metadata_part_4a.csv`, this chooses the second. Modification-time selection can change after files are copied or edited; filename-date selection avoids that particular dependency.
 
 ### Dataset and channel conventions
 
@@ -239,9 +182,7 @@ avoids that particular dependency.
 </div>
 
 
-Channel **axis** describes array layout; channel **positions** select stains
-within that dimension. Keep these distinct. Individual processing sections
-inherit this axis; stage 6 subsequently moves it to the last position.
+Channel **axis** describes array layout; channel **positions** select stains within that dimension. Keep these distinct. Individual processing sections inherit this axis; stage 6 subsequently moves it to the last position.
 
 ## Background correction · Stage 4b
 
@@ -261,16 +202,7 @@ inherit this axis; stage 6 subsequently moves it to the last position.
 </div>
 
 
-Its `file_selection` uses the shared options, with `include: ".ome.tif"` and
-`exclude: null`. Unlike metadata loading, an explicit `filename` is a **substring
-filter applied after include/exclude**. Strategy 1 requires exactly one match;
-a complete filename is the clearest way to identify it. Strategies 2 and 3
-require a matching set with one file per condition, whose names can be mapped to
-the well or grid-position values. Automatic selection for these strategies uses
-the multi-file date-selection helper: it selects all files sharing the exact
-newest or oldest parsed date/timestamp. With `"modified_time"`, different save
-times can select an incomplete set. Use a common filename date or an explicit
-name fragment for a background set.
+Its `file_selection` uses the shared options, with `include: ".ome.tif"` and `exclude: null`. Unlike metadata loading, an explicit `filename` is a **substring filter applied after include/exclude**. Strategy 1 requires exactly one match; a complete filename is the clearest way to identify it. Strategies 2 and 3 require a matching set with one file per condition, whose names can be mapped to the well or grid-position values. Automatic selection for these strategies uses the multi-file date-selection helper: it selects all files sharing the exact newest or oldest parsed date/timestamp. With `"modified_time"`, different save times can select an incomplete set. Use a common filename date or an explicit name fragment for a background set.
 
 ### Correction parameters
 
@@ -290,16 +222,9 @@ name fragment for a background set.
 </div>
 
 
-Image and background shapes must match and contain finite values. With channelwise
-correction, these operations and checks apply per channel. For division with a
-positive offset, the offset must be **strictly below the minimum image intensity**.
-When also offsetting the background, it must not exceed the minimum background
-intensity. A failure here requires reviewing the offset and input images.
+Image and background shapes must match and contain finite values. With channelwise correction, these operations and checks apply per channel. For division with a positive offset, the offset must be **strictly below the minimum image intensity**. When also offsetting the background, it must not exceed the minimum background intensity. A failure here requires reviewing the offset and input images.
 
-After optional background offsetting and rescaling, division computes
-`(image - offset) / (prepared_background + epsilon)`; subtraction computes
-`image - prepared_background - offset`. Clipping follows correction, then the
-result is cast to the output dtype.
+After optional background offsetting and rescaling, division computes `(image - offset) / (prepared_background + epsilon)`; subtraction computes `image - prepared_background - offset`. Clipping follows correction, then the result is cast to the output dtype.
 
 ### Numeric output and diagnostics
 
@@ -320,8 +245,7 @@ result is cast to the output dtype.
 </div>
 
 
-Clipping bounds are ignored when clipping is disabled. When enabled, provide at
-least one bound and keep the lower bound no greater than the upper bound.
+Clipping bounds are ignored when clipping is disabled. When enabled, provide at least one bound and keep the lower bound no greater than the upper bound.
 
 **YAML path:** `background_correction.graphs_saving`.
 
@@ -359,10 +283,7 @@ least one bound and keep the lower bound no greater than the upper bound.
 </div>
 
 
-The notebook averages concanavalin and actin, filters that result and the nuclear
-channel separately, then stacks nuclear first and merged channel second. It
-segments this downsampled image once to produce an object mask. It does not run
-separate cell and nucleus segmentation passes.
+The notebook averages concanavalin and actin, filters that result and the nuclear channel separately, then stacks nuclear first and merged channel second. It segments this downsampled image once to produce an object mask. It does not run separate cell and nucleus segmentation passes.
 
 ### Model and mask output
 
@@ -384,11 +305,7 @@ separate cell and nucleus segmentation passes.
 </div>
 
 
-The notebook forwards model settings to the installed Cellpose version; ACID does
-not add numeric range validation. GPU selection is automatic in the model wrapper,
-not configured by this YAML. Changing downsampling changes the scale seen by the
-model, so review `diameter` together with `downsampling_factor`. The output mask is
-resized back to the original spatial dimensions.
+The notebook forwards model settings to the installed Cellpose version; ACID does not add numeric range validation. GPU selection is automatic in the model wrapper, not configured by this YAML. Changing downsampling changes the scale seen by the model, so review `diameter` together with `downsampling_factor`. The output mask is resized back to the original spatial dimensions.
 
 ## Feature extraction · Stage 6
 
@@ -412,9 +329,7 @@ resized back to the original spatial dimensions.
     according to your actual image dimensions and scientific intent. This guide
     documents the current setting without changing it.
 
-Edge-touching labels are removed before measurement. Feature selection remains
-in code: standard/custom region properties, Hessian, and structure-tensor
-measurements are joined by object label. There is no YAML list of enabled features.
+Edge-touching labels are removed before measurement. Feature selection remains in code: standard/custom region properties, Hessian, and structure-tensor measurements are joined by object label. There is no YAML list of enabled features.
 
 **YAML path:** `feature_extraction.features_saving`.
 
@@ -431,10 +346,7 @@ measurements are joined by object label. There is no YAML list of enabled featur
 
 ## Advanced naming and metadata
 
-These settings control file names and recorded information. They do not tune the
-analysis itself. Keep them unchanged unless integrating with an existing metadata
-schema. Changing a producer's output column name requires changing the subsequent
-stage's input-column setting as well; those names are not all linked by interpolation.
+These settings control file names and recorded information. They do not tune the analysis itself. Keep them unchanged unless integrating with an existing metadata schema. Changing a producer's output column name requires changing the subsequent stage's input-column setting as well; those names are not all linked by interpolation.
 
 ### Shared file conventions
 
@@ -477,10 +389,7 @@ stage's input-column setting as well; those names are not all linked by interpol
 </div>
 
 
-Stages 4b and 5 inherit `photometric`, `save_imagej_compatible`,
-`save_file_name_separator`, and `ome_suffix` in their `image_saving` blocks.
-All three stages inherit shared naming settings in `metadata.saving`.
-These are references, not an additional automatic merge of shared settings.
+Stages 4b and 5 inherit `photometric`, `save_imagej_compatible`, `save_file_name_separator`, and `ome_suffix` in their `image_saving` blocks. All three stages inherit shared naming settings in `metadata.saving`. These are references, not an additional automatic merge of shared settings.
 
 ### Stage file naming
 
@@ -490,7 +399,7 @@ These are references, not an additional automatic merge of shared settings.
 
 | Parameter | Accepted values / constraints | Current value | Meaning |
 | --- | --- | --- | --- |
-| `directory` | Writable directory | `"data/processed/corrected_fov"` | Destination of corrected images; retain the shared reference so subsequent stages find them. |
+| `directory` | Writable directory | `${shared.paths.corrected_fov_dir}` | Destination of corrected images; retain the shared reference so subsequent stages find them. |
 | `fov_illumin_corrected_savingword` | Filename component | `"bg"` | Appended to the original image stem; e.g. `field.ome.tif` becomes `field_bg.ome.tif`. |
 
 </div>
@@ -535,9 +444,7 @@ These are references, not an additional automatic merge of shared settings.
 
 ### CSV column mappings
 
-These values name CSV columns; they are not the processing values stored in those
-columns. Input mappings must match the selected CSV. Output mappings should be
-nonempty, distinct names. `null_value` is the marker recorded for failed results.
+These values name CSV columns; they are not the processing values stored in those columns. Input mappings must match the selected CSV. Output mappings should be nonempty, distinct names. `null_value` is the marker recorded for failed results.
 
 **YAML path:** `background_correction.metadata.dataframe_columns`.
 
@@ -659,9 +566,7 @@ nonempty, distinct names. `null_value` is the marker recorded for failed results
 
 ### Embedded image metadata
 
-These names identify entries inside saved TIFF metadata, separate from CSV column
-names. They record how an image was processed. Changing an entry name does not
-change the processing algorithm.
+These names identify entries inside saved TIFF metadata, separate from CSV column names. They record how an image was processed. Changing an entry name does not change the processing algorithm.
 
 **YAML path:** `object_segmentation.metadata`.
 
@@ -763,17 +668,11 @@ change the processing algorithm.
 </div>
 
 
-Under `object_segmentation.metadata.image_metadata`,
-`segmented_img_meta_processing_steps` accepts a descriptive string. Its current
-text describes median filtering, averaging concanavalin and actin, downsampling,
-stacking, segmentation, and upsampling. It is recorded under the key specified by
-`segmented_img_meta_processing_name`; it does not execute those operations. The
-notebook appends a dtype-conversion note when `output_dtype` is set.
+Under `object_segmentation.metadata.image_metadata`, `segmented_img_meta_processing_steps` accepts a descriptive string. Its current text describes median filtering, averaging concanavalin and actin, downsampling, stacking, segmentation, and upsampling. It is recorded under the key specified by `segmented_img_meta_processing_name`; it does not execute those operations. The notebook appends a dtype-conversion note when `output_dtype` is set.
 
 ## Extraction, splitting, QC, and background calculation
 
-The following copies now use the same loader, experiment paths, and setup → input
-preparation → processing → metadata saving structure as notebooks 4–6:
+The following copies now use the same loader, experiment paths, and setup → input preparation → processing → metadata saving structure as notebooks 4–6:
 
 | Notebook | Configuration section | Output metadata suffix |
 | --- | --- | --- |
@@ -782,49 +681,16 @@ preparation → processing → metadata saving structure as notebooks 4–6:
 | `part2_control_image_quality.ipynb` | `quality_control` | `part_3.csv` |
 | `part3_compute_background_function.ipynb` | `background_function_calculation` | `part_4a.csv` |
 
-Notebook filenames start at zero; existing metadata suffixes are preserved for
-compatibility with the later notebooks. `CONFIG_FILE = None` uses defaults in all
-four copies. Original notebooks remain unchanged.
+Notebook filenames start at zero; existing metadata suffixes are preserved for compatibility with the later notebooks. `CONFIG_FILE = None` uses defaults in all four copies. Original notebooks remain unchanged.
 
-Extraction discovers ND2 files in the configured acquisition subdirectories and
-preserves filename-derived acquisition identifiers, five-channel metadata, XML
-metadata export and ImageJ-compatible TIFF saving. Acquisition discovery sorts
-paths for deterministic processing order. An error stops extraction before the
-metadata CSV is saved; images written before the error may remain on disk.
+Extraction discovers ND2 files in the configured acquisition subdirectories and preserves filename-derived acquisition identifiers, five-channel metadata, XML metadata export and ImageJ-compatible TIFF saving. Acquisition discovery sorts paths for deterministic processing order. An error stops extraction before the metadata CSV is saved; images written before the error may remain on disk.
 
-Splitting preserves the existing **two-way 70/30 split**, with row-level sampling,
-random seed 42 and train/test codes 1/0. Set `dataset_splitting.processing.test_fraction`
-and `random_state` to override these. `dataset_splitting.dataset_split.labels`
-defines the two-way labels; the shared three-way label mapping is retained for
-compatibility but is not used to create a validation set by this notebook.
-Treatment formatting and plate-layout mapping are preserved. Changing extraction
-order or input membership can change split membership even with the same seed.
+Splitting preserves the existing **two-way 70/30 split**, with row-level sampling, random seed 42 and train/test codes 1/0. Set `dataset_splitting.processing.test_fraction` and `random_state` to override these. `dataset_splitting.dataset_split.labels` defines the two-way labels; the shared three-way label mapping is retained for compatibility but is not used to create a validation set by this notebook. Treatment formatting and plate-layout mapping are preserved. Changing extraction order or input membership can change split membership even with the same seed.
 
-QC retains training rows and measures PLLS, normalized intensity skewness, and
-mean/standard deviation. Only the configured mean/standard-deviation thresholds
-produce flags. Inactive percentile calculations and their empty display cells
-have been removed from the copy; historical percentile threshold fields remain
-unused. Measurement failures are logged and recorded as missing values. As in the
-source notebook, missing values alone do not trigger threshold flags. The QC
-policy has not been expanded. Plot output uses the configured report directory;
-`quality_control.visualization` controls the two target-value inspection tables.
+QC retains training rows and measures PLLS, normalized intensity skewness, and mean/standard deviation. Only the configured mean/standard-deviation thresholds produce flags. Inactive percentile calculations and their empty display cells have been removed from the copy; historical percentile threshold fields remain unused. Measurement failures are logged and recorded as missing values. As in the source notebook, missing values alone do not trigger threshold flags. The QC policy has not been expanded. Plot output uses the configured report directory; `quality_control.visualization` controls the two target-value inspection tables.
 
-Background estimation uses unflagged training rows, while the saved metadata
-retains all selected training rows. Only the configured strategy runs: 1 for the
-dataset, 2 per well, or 3 per grid position. Both `simple` and `polyfit` fitting
-are supported. Sampling options apply within each selected group. The configured
-stack axis must be the appended image axis. Grouping remains by well/grid label
-across the selected data, as in the source notebook, not by acquisition plus label.
+Background estimation uses unflagged training rows, while the saved metadata retains all selected training rows. Only the configured strategy runs: 1 for the dataset, 2 per well, or 3 per grid position. Both `simple` and `polyfit` fitting are supported. Sampling options apply within each selected group. The configured stack axis must be the appended image axis. Grouping remains by well/grid label across the selected data, as in the source notebook, not by acquisition plus label.
 
-Stage 4b inherits the background strategy from the calculation stage by default.
-Its background selection groups files by the date in their filenames, so a
-per-condition set is loaded together even when file modification times differ.
-Choose explicit input files or separate experiment folders when keeping multiple
-background sets. The per-well and per-grid simple branches now save the fitted
-array for the correct group. Optional average backgrounds are stored in the
-configured background-function report directory.
+Stage 4b inherits the background strategy from the calculation stage by default. Its background selection groups files by the date in their filenames, so a per-condition set is loaded together even when file modification times differ. Choose explicit input files or separate experiment folders when keeping multiple background sets. The per-well and per-grid simple branches now save the fitted array for the correct group. Optional average backgrounds are stored in the configured background-function report directory.
 
-New configuration fields and split settings change the effective configuration.
-Existing output snapshots are not rewritten by this refactor. Use a new experiment
-or output root when retaining old results. A recreated snapshot records current
-settings only; it does not establish provenance for older files.
+New configuration fields and split settings change the effective configuration. Existing output snapshots are not rewritten by this refactor. Use a new experiment or output root when retaining old results. A recreated snapshot records current settings only; it does not establish provenance for older files.

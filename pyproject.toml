@@ -26,7 +26,6 @@ dependencies = [
   "bokeh>=3.9.2",
   "cellpose>=4.0.9",
   "dask>=2026.1.2",
-  "jupyterlab>=4.5.6",
   "mahotas>=1.4.18",
   "matplotlib>=3.10.8",
   "napari==0.6.6",
@@ -45,17 +44,36 @@ dependencies = [
   "statsmodels>=0.14.6",
   "tifffile>=2026.3.3",
   "torch>=2.10.0",
-  "torch-vision>=0.1.6.dev0",
+  "torchvision>=0.29.0",
 ]
 
 [project.optional-dependencies]
-docs=[
-  "mkdocstrings-python>=2.0.5",
-  "zensical>=0.0.52",
+notebooks = [
+    "ipykernel>=6.31.0",
+    "ipywidgets>=8.1.8",
+    "jupyterlab>=4.5.6",
+    "nbstripout>=0.9.1",
+]
+pipeline = [
+    "snakemake>=9",
+    "snakemake-executor-plugin-slurm>=1",
 ]
 
 [project.scripts]
 acid = "acid:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.3",
+    "pre-commit>=4.0.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "mypy>=2.4.1",
+]
+docs = [
+    "mkdocstrings-python>=2.0.5",
+    "zensical>=0.0.52",
+]
 
 
 #=========================================================================
@@ -66,24 +84,38 @@ packages = ["src/acid"]
 
 
 [tool.pytest.ini_options]
-addopts = ["-p", "no:napari"]
+addopts = ["-p", "no:napari", "--strict-config", "--strict-markers"]
 testpaths = ["tests"]
+xfail_strict = true
 
-[dependency-groups]
-dev = [
-    "ruff>=0.16.3",
-    "pre-commit>=4.0.0",
-    "pytest>=9.1.1",
-    "pytest-cov>=7.1.0",
-    "ipywidgets>=8.1.8",
-]
+[tool.coverage.run]
+branch = true
+source = ["acid"]
+relative_files = true
 
-docs=[
-  "mkdocstrings-python>=2.0.5",
-  "zensical>=0.0.52",
-]
+[tool.coverage.report]
+show_missing = true
 
-notebooks = [
-    "ipykernel>=6.31.0",
-    "nbstripout>=0.9.1",
-]
+[tool.mypy]
+python_version = "3.11"
+strict = true
+show_error_codes = true
+warn_unused_configs = true
+
+[tool.ruff]
+target-version = "py311"
+src = ["src"]
+line-length = 88
+
+[tool.ruff.lint]
+extend-select = ["D", "I", "ANN", "B", "BLE", "UP", "PLC0415"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

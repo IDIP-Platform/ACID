@@ -1,0 +1,21 @@
+{% extends "docstring/_contract.html.jinja" %}
+{% set contract_title = "Parameters" %}
+{% macro parameter_signature(parameter) -%}
+  <code><span class="api-contract-name">{{ parameter.name }}</span>{% if parameter.annotation %}: {% with expression = parameter.annotation, backlink_type = "used-by" %}{% include "expression.html.jinja" with context %}{% endwith %}{% endif %}{% if parameter.default is not none %} = {% with expression = parameter.default, backlink_type = "used-by" %}{% include "expression.html.jinja" with context %}{% endwith %}{% endif %}</code>
+{%- endmacro %}
+{% block signature scoped %}
+  {% if config.parameter_headings %}
+    {% filter heading(
+        heading_level + 2,
+        role="parameter",
+        id=html_id ~ "(" ~ item.name ~ ")",
+        class="doc doc-heading doc-heading-parameter",
+        toc_label=item.name,
+        skip_inventory=config.skip_local_inventory,
+      ) %}
+      {{ parameter_signature(item) }}
+    {% endfilter %}
+  {% else %}
+    {{ parameter_signature(item) }}
+  {% endif %}
+{% endblock signature %}

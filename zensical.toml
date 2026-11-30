@@ -80,22 +80,22 @@ nav = [
     { "Configuration" = "reference/configuration.md" },
     { "API Reference" = [
       { "acid" = [
-        { "Overview" = "reference/api_reference/index.md" },
+        "reference/api_reference/index.md",
         { "acid.config" = [
-          { "Overview" = "reference/api_reference/configuration-api.md" },
+          "reference/api_reference/config/index.md",
           { "loader.py" = "reference/api_reference/config/loader.md" },
           { "schema.py" = "reference/api_reference/config/schema.md" },
           { "snapshot.py" = "reference/api_reference/config/snapshot.md" },
         ] },
         { "acid.data_preparation" = [
-          { "Overview" = "reference/api_reference/data-preparation.md" },
+          "reference/api_reference/data_preparation/index.md",
           { "configured_split.py" = "reference/api_reference/data_preparation/configured_split.md" },
           { "format_str.py" = "reference/api_reference/data_preparation/format_str.md" },
           { "map_category.py" = "reference/api_reference/data_preparation/map_category.md" },
           { "train_test_split.py" = "reference/api_reference/data_preparation/train_test_split.md" },
         ] },
         { "acid.feature_extraction" = [
-          { "Overview" = "reference/api_reference/feature-extraction.md" },
+          "reference/api_reference/feature_extraction/index.md",
           { "default_regionprops.py" = "reference/api_reference/feature_extraction/default_regionprops.md" },
           { "extra_regionprops.py" = "reference/api_reference/feature_extraction/extra_regionprops.md" },
           { "graycoprops_compiled.py" = "reference/api_reference/feature_extraction/graycoprops_compiled.md" },
@@ -107,12 +107,12 @@ nav = [
           { "pipeline.py" = "reference/api_reference/feature_extraction/pipeline.md" },
         ] },
         { "acid.image_measurement" = [
-          { "Overview" = "reference/api_reference/image-measurement.md" },
+          "reference/api_reference/image_measurement/index.md",
           { "measure_glob_image_stat.py" = "reference/api_reference/image_measurement/measure_glob_image_stat.md" },
           { "measure_local_image_stat.py" = "reference/api_reference/image_measurement/measure_local_image_stat.md" },
         ] },
         { "acid.image_processing" = [
-          { "Overview" = "reference/api_reference/image-processing.md" },
+          "reference/api_reference/image_processing/index.md",
           { "calculate_background_function.py" = "reference/api_reference/image_processing/calculate_background_function.md" },
           { "correct_background.py" = "reference/api_reference/image_processing/correct_background.md" },
           { "extract_metadata.py" = "reference/api_reference/image_processing/extract_metadata.md" },
@@ -127,7 +127,7 @@ nav = [
           { "acid.image_processing.background" = "reference/api_reference/image_processing/background/index.md" },
         ] },
         { "acid.image_quality_control" = [
-          { "Overview" = "reference/api_reference/image-quality-control.md" },
+          "reference/api_reference/image_quality_control/index.md",
           { "display_qc.py" = "reference/api_reference/image_quality_control/display_qc.md" },
           { "flag_column.py" = "reference/api_reference/image_quality_control/flag_column.md" },
           { "fov_quality.py" = "reference/api_reference/image_quality_control/fov_quality.md" },
@@ -140,29 +140,29 @@ nav = [
           { "measure_plls.py" = "reference/api_reference/image_quality_control/measure_plls.md" },
         ] },
         { "acid.image_visualization" = [
-          { "Overview" = "reference/api_reference/image-visualization.md" },
+          "reference/api_reference/image_visualization/index.md",
           { "display_illumination_correction.py" = "reference/api_reference/image_visualization/display_illumination_correction.md" },
         ] },
         { "acid.io" = [
-          { "Overview" = "reference/api_reference/image-io.md" },
+          "reference/api_reference/io/index.md",
           { "image_loading.py" = "reference/api_reference/io/image_loading.md" },
         ] },
         { "acid.pipeline" = [
-          { "Overview" = "reference/api_reference/pipeline.md" },
+          "reference/api_reference/pipeline/index.md",
           { "cli.py" = "reference/api_reference/pipeline/cli.md" },
           { "fov_jobs.py" = "reference/api_reference/pipeline/fov_jobs.md" },
           { "merge_jobs.py" = "reference/api_reference/pipeline/merge_jobs.md" },
           { "records.py" = "reference/api_reference/pipeline/records.md" },
         ] },
         { "acid.segmentation" = [
-          { "Overview" = "reference/api_reference/segmentation.md" },
+          "reference/api_reference/segmentation/index.md",
           { "base.py" = "reference/api_reference/segmentation/base.md" },
           { "pipeline.py" = "reference/api_reference/segmentation/pipeline.md" },
           { "registry.py" = "reference/api_reference/segmentation/registry.md" },
           { "acid.segmentation.models" = "reference/api_reference/segmentation/models/index.md" },
         ] },
         { "acid.utils" = [
-          { "Overview" = "reference/api_reference/utilities.md" },
+          "reference/api_reference/utils/index.md",
           { "fov_axis_utils.py" = "reference/api_reference/utils/fov_axis_utils.md" },
           { "get_defaults.py" = "reference/api_reference/utils/get_defaults.md" },
           { "label_image_utils.py" = "reference/api_reference/utils/label_image_utils.md" },
@@ -449,13 +449,24 @@ link = "https://github.com/IDIP-Platform/ACID"
 [project.plugins.mkdocstrings]
 custom_templates = "docs/_templates"
 
+[project.plugins.redirects.redirect_maps]
+"reference/api_reference/configuration-api.md" = "reference/api_reference/config/index.md"
+"reference/api_reference/data-preparation.md" = "reference/api_reference/data_preparation/index.md"
+"reference/api_reference/feature-extraction.md" = "reference/api_reference/feature_extraction/index.md"
+"reference/api_reference/image-io.md" = "reference/api_reference/io/index.md"
+"reference/api_reference/image-measurement.md" = "reference/api_reference/image_measurement/index.md"
+"reference/api_reference/image-processing.md" = "reference/api_reference/image_processing/index.md"
+"reference/api_reference/image-quality-control.md" = "reference/api_reference/image_quality_control/index.md"
+"reference/api_reference/image-visualization.md" = "reference/api_reference/image_visualization/index.md"
+"reference/api_reference/utilities.md" = "reference/api_reference/utils/index.md"
+
 [project.plugins.mkdocstrings.handlers.python]
 inventories = ["https://docs.python.org/3/objects.inv"]
 paths = ["src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"
-docstring_section_style = "list"
+docstring_section_style = "table"
 inherited_members = true
 separate_signature = true
 show_signature_annotations = true

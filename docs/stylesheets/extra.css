@@ -102,9 +102,40 @@
   }
 }
 
-/* Generated API signatures need the same light/dark surface as code blocks. */
-.md-typeset .doc-heading code {
-  background: var(--md-code-bg-color);
+/* Keep API titles, function signatures, and body text in a clear hierarchy. */
+.md-typeset .doc-function > .doc-heading {
+  font-size: 1.35em;
+  line-height: 1.45;
+  margin: 1.8em 0 0.5em;
+}
+
+.md-typeset .doc-function > h3.doc-heading {
+  font-size: 1.2em;
+}
+
+.md-typeset .doc-function > .doc-heading code.highlight {
+  background: transparent;
   color: var(--md-code-fg-color);
-  overflow-wrap: anywhere;
+  font-size: 0.85em;
+  font-weight: 400;
+  overflow-wrap: break-word;
+  padding: 0;
+  word-break: normal;
+}
+
+.md-typeset .doc-function > .doc-heading code.highlight > span:first-child {
+  font-weight: 700;
+}
+
+.md-typeset .doc .doc-section-title {
+  display: block;
+  padding: 0.3em 0.6em;
+  background: var(--md-code-bg-color);
+  border-radius: 0.15rem;
+}
+
+.md-typeset .doc li.doc-section-item {
+  list-style: none;
+  margin-left: 0.8em;
+  margin-bottom: 0.55em;
 }

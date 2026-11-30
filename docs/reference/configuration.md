@@ -65,6 +65,8 @@ config = load_config(CONFIG_FILE)
 prepare_output(config)
 ```
 
+See the [Configuration API](api_reference/configuration-api.md) for the generated function signatures and docstrings.
+
 Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files
 in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override;
 `exp_002.yaml` uses baseline processing. Each override must declare an

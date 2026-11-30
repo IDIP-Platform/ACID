@@ -77,17 +77,20 @@ nav = [
   ] },
   { "Dependencies" = "dependencies.md" },
   { "Reference" = [
-    { "Overview" = "reference/index.md" },
     { "Configuration" = "reference/configuration.md" },
-    { "Data preparation" = "reference/data-preparation.md" },
-    { "Image processing" = "reference/image-processing.md" },
-    { "Segmentation" = "reference/segmentation.md" },
-    { "Image quality control" = "reference/image-quality-control.md" },
-    { "Image measurement" = "reference/image-measurement.md" },
-    { "Feature extraction" = "reference/feature-extraction.md" },
-    { "Image visualization" = "reference/image-visualization.md" },
-    { "Utilities" = "reference/utilities.md" },
-    { "Pipeline" = "reference/pipeline.md" },
+    { "API Reference" = [
+      { "Overview" = "reference/api_reference/index.md" },
+      { "Configuration" = "reference/api_reference/configuration-api.md" },
+      { "Data preparation" = "reference/api_reference/data-preparation.md" },
+      { "Image processing" = "reference/api_reference/image-processing.md" },
+      { "Segmentation" = "reference/api_reference/segmentation.md" },
+      { "Image quality control" = "reference/api_reference/image-quality-control.md" },
+      { "Image measurement" = "reference/api_reference/image-measurement.md" },
+      { "Feature extraction" = "reference/api_reference/feature-extraction.md" },
+      { "Image visualization" = "reference/api_reference/image-visualization.md" },
+      { "Utilities" = "reference/api_reference/utilities.md" },
+      { "Pipeline" = "reference/api_reference/pipeline.md" },
+    ] },
   ] },
   { "Community" = [
     { "Contributing" = "community/contribute.md" },
@@ -360,7 +363,14 @@ paths = ["src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"
+docstring_section_style = "list"
 inherited_members = true
+separate_signature = false
+show_signature_annotations = false
+show_root_heading = true
+show_root_full_path = false
+show_symbol_type_heading = true
+show_symbol_type_toc = true
 show_source = false
 
 # ----------------------------------------------------------------------------

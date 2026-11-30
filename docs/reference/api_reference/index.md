@@ -1,7 +1,6 @@
-# Reference
+# API Reference
 
-Start with the [Configuration guide](configuration.md) to set up the refactored
-notebooks and look up accepted parameter values.
+Start with the [Configuration guide](../configuration.md) to set up the refactored notebooks and look up accepted parameter values.
 
 The API reference below is generated from Python docstrings in `src/acid`
 with `mkdocstrings`.
@@ -13,6 +12,7 @@ For workflow-level explanations, start with the user guide or notebooks.
 
 | Area | Description |
 | --- | --- |
+| [Configuration API](configuration-api.md) | Configuration loading and output snapshot functions. |
 | [Data preparation](data-preparation.md) | Metadata formatting, category mapping, and train/test splitting. |
 | [Image processing](image-processing.md) | Metadata extraction, filtering, resizing, background correction, and image output. |
 | [Segmentation](segmentation.md) | Object segmentation stage: model input preparation, segmentation, mask saving. |
@@ -21,6 +21,7 @@ For workflow-level explanations, start with the user guide or notebooks.
 | [Feature extraction](feature-extraction.md) | Haralick, Hessian, structure tensor, intensity, and region-based features. |
 | [Image visualization](image-visualization.md) | Visualization helpers for image correction workflows. |
 | [Utilities](utilities.md) | File handling, image I/O, labels, strings, and general helpers. |
+| [Pipeline](pipeline.md) | Snakemake workflow jobs and command-line interface. |
 
 ## Not Yet Included
 

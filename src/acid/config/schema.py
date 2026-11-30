@@ -1,6 +1,23 @@
-"""Declare configuration field types and workspace-relative path fields.
+"""Define the type and path contracts used by the configuration loader.
 
-Fields not listed in the type groups are text settings. Default values remain in default.yaml.
+``FIELD_TYPES`` maps a setting's final key to its allowed exact Python types;
+the same contract applies wherever that key occurs in the configuration.
+Unlisted leaf settings must be strings. The loader handles two exceptions
+separately: keys ending in ``_kwargs`` accept a mapping or ``None`` without
+validating the mapping's contents, and ``axes`` accepts an integer, a list of
+integers, or ``None``. Booleans do not count as integers or numbers.
+
+``PATH_FIELDS`` lists full, dotted setting names whose relative values the
+loader anchors to the workspace before resolving configuration references.
+The settings and their defaults are defined in ``default.yaml``; this module
+declares validation types and path locations, not default values.
+
+Examples:
+    >>> from acid.config import schema
+    >>> schema.FIELD_TYPES["channel_axis"] == (int,)
+    True
+    >>> "shared.paths.extracted_fov_dir" in schema.PATH_FIELDS
+    True
 """
 
 # Explicit field contracts; all other declared leaf fields contain text.

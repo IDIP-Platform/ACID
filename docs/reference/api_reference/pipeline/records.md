@@ -1,10 +1,8 @@
-# acid.pipeline.records
-
 ::: acid.pipeline.records
     options:
       show_if_no_docstring: true
       show_root_full_path: true
-      heading_level: 2
+      heading_level: 1
       members:
         - fov_column
         - fov_name

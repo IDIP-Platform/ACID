@@ -1,10 +1,8 @@
-# acid.segmentation.pipeline
-
 ::: acid.segmentation.pipeline
     options:
       show_if_no_docstring: true
       show_root_full_path: true
-      heading_level: 2
+      heading_level: 1
       members:
         - get_segmentation_metadata_columns
         - get_channel_shape

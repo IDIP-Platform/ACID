@@ -1,10 +1,8 @@
-# acid.image_processing.background.apply_background_correction
-
 ::: acid.image_processing.background.apply_background_correction
     options:
       show_if_no_docstring: true
       show_root_full_path: true
-      heading_level: 2
+      heading_level: 1
       members:
         - get_correction_metadata_columns
         - get_background_for_fov

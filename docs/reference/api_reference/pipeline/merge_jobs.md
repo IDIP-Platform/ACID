@@ -1,10 +1,8 @@
-# acid.pipeline.merge_jobs
-
 ::: acid.pipeline.merge_jobs
     options:
       show_if_no_docstring: true
       show_root_full_path: true
-      heading_level: 2
+      heading_level: 1
       members:
         - merge_fov_extraction
         - split_dataset_job

@@ -57,7 +57,7 @@ config = load_config(CONFIG_FILE)
 ensure_config_snapshot(config)
 ```
 
-See the [Configuration API](api_reference/configuration-api.md) for the generated function signatures and docstrings.
+See the [Configuration API](api_reference/config/index.md) for the generated function signatures and docstrings.
 
 Packaged defaults live in `src/acid/config/default.yaml`. Edit small override files in `configs/`, not the defaults. `exp_001.yaml` demonstrates a diameter override. Each override must explicitly declare a valid `experiment.id`; it need not match the filename. Optional title, description, author, created (quoted ISO date), and notes document the analysis. They do not change acquisition identifiers or filter input images.
 

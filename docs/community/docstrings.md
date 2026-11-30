@@ -11,6 +11,7 @@ Follow [PEP 257](https://peps.python.org/pep-0257/#multi-line-docstrings) for st
 - Package `__init__.py` docstrings describe the package’s purpose and shared conventions. Generate child-module and subpackage summaries from their own docstrings.
 - Module docstrings describe purpose, shared behavior, side effects, and limitations. Member inventories are optional; prefer generated summaries to duplicated descriptions.
 - Class docstrings describe public methods, attributes, state, and any subclass interface. Document constructor arguments on `__init__` and individual methods in their own docstrings.
+- Put short descriptions of class attributes in a Google `Attributes:` section; render them as a compact table on the class page. Reserve separate attribute entries for members that need their own detailed documentation.
 
 ## Callable contracts
 
@@ -29,7 +30,7 @@ For scientific APIs, document applicable axes, time support, channel identity, d
 
 ## Rendering and examples
 
-Package and module pages contain a heading, a mkdocstrings directive, and necessary rendering options. The root package overview generates its subpackage table with `summary.modules`; each description comes from the first line of that subpackage’s docstring. Keep the root introduction in `acid/__init__.py` without copying child descriptions. Keep the sidebar shallow: root package → package → immediate module; nested packages link to their own overview.
+Package and module pages use the mkdocstrings root heading as their single page title; do not add a Markdown heading for the same symbol. The root package overview generates its subpackage table with `summary.modules`; each package index generates an immediate-module table with `summary.modules`, explicit members, and the `.py` suffix. Descriptions come from the first line of each child’s docstring, so do not repeat module inventories in package docstrings. Keep the root introduction in `acid/__init__.py` without copying child descriptions. Keep the sidebar shallow: root package → package → immediate module; nested packages link to their own overview.
 
 Use source-level references such as `[loader.py][acid.config.loader]`. Render functions and classes inline on their owning module’s page; methods remain with their class. Select members explicitly to avoid rendering imported objects or private helpers. Preserve old URLs and anchors when moving entries.
 

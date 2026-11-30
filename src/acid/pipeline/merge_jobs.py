@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from omegaconf import DictConfig
 
-from acid.config import prepare_output
+from acid.config import ensure_config_snapshot
 from acid.data_preparation.map_category import map_treatments
 from acid.data_preparation.train_test_split import split_dataset_train_test
 from acid.feature_extraction.pipeline import update_metadata_with_feature_results
@@ -87,7 +87,7 @@ def merge_fov_extraction(
     Raises:
         ValueError: If no field of view was extracted.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     frames = [
         pd.read_csv(path, dtype=str, keep_default_na=False)
         for path in acquisition_csvs
@@ -121,7 +121,7 @@ def split_dataset_job(
     Returns:
         Path: The written file.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.dataset_splitting
     metadata_df = load_metadata_file(input_metadata)
     plate_layout_df, _ = load_metadata(cfg.plate_layout)
@@ -164,7 +164,7 @@ def flag_quality_job(
             the selected rows one to one, or they disagree on the number of
             channels.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.quality_control
     metadata_df = select_stage_rows(
         load_metadata_file(input_metadata), "quality_control", config
@@ -213,7 +213,7 @@ def background_function_job(
     Raises:
         ValueError: If no unflagged training row is left.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.background_function_calculation
     columns = cfg.metadata.dataframe_columns
     metadata_df = select_stage_rows(
@@ -280,7 +280,7 @@ def merge_results(
         ValueError: If the records do not match the selected rows one to one,
             or if every row failed.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     update = RESULT_UPDATERS[stage]
     metadata_cfg = config[stage].metadata
     metadata_df = select_stage_rows(load_metadata_file(input_metadata), stage, config)
@@ -305,7 +305,12 @@ def merge_results(
 # ----------------------------------------------------------
 
 
-def _save(metadata_df, metadata_cfg, config, output):
+def _save(
+    metadata_df: pd.DataFrame,
+    metadata_cfg: DictConfig,
+    config: DictConfig,
+    output: str | Path,
+) -> Path:
     return save_metadata_dataframe(
         metadata_df,
         metadata_cfg,
@@ -314,7 +319,7 @@ def _save(metadata_df, metadata_cfg, config, output):
     )
 
 
-def _records_by_row(results, metadata_df):
+def _records_by_row(results: list[dict], metadata_df: pd.DataFrame) -> list[dict]:
     """Return the records in row order, checking one record per row."""
     by_row = {result["row_index"]: result for result in results}
     if len(by_row) != len(results) or set(by_row) != set(metadata_df.index):
@@ -325,7 +330,7 @@ def _records_by_row(results, metadata_df):
     return [by_row[row_index] for row_index in metadata_df.index]
 
 
-def _write_failure_report(failures, stage, config):
+def _write_failure_report(failures: list[dict], stage: str, config: DictConfig) -> None:
     path = Path(config.shared.output_root) / "reports" / f"{stage}_failures.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(failures, columns=FAILURE_REPORT_COLUMNS).to_csv(path, index=False)
@@ -335,13 +340,19 @@ def _write_failure_report(failures, stage, config):
         )
 
 
-def _plot_quality(flagged_df, column_names, num_channels, config):
-    import matplotlib
+def _plot_quality(
+    flagged_df: pd.DataFrame,
+    column_names: dict[str, str],
+    num_channels: int,
+    config: DictConfig,
+) -> None:
+    import matplotlib  # noqa: PLC0415 - initialize plotting only when requested
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    import matplotlib.pyplot as plt  # noqa: PLC0415 - select the backend before pyplot
 
-    from acid.image_quality_control.display_qc import plot_quality
+    # This helper imports pyplot and must follow backend selection.
+    from acid.image_quality_control.display_qc import plot_quality  # noqa: PLC0415
 
     plot_quality(
         flagged_df,

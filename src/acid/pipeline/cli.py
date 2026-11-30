@@ -1,4 +1,4 @@
-"""Command line for the Snakemake workflow jobs.
+r"""Command line for the Snakemake workflow jobs.
 
 Run as `python -m acid.pipeline <command> --config <yaml> ...`. Every command
 loads the configuration with `load_config` and runs one function of
@@ -17,6 +17,7 @@ The commands can also be run by hand, e.g. to reprocess one field of view.
 
 import argparse
 import logging
+from pathlib import Path
 
 from acid.config import load_config
 from acid.pipeline import fov_jobs, merge_jobs
@@ -46,13 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(prog="python -m acid.pipeline")
     parser.add_argument("--log-level", default="INFO")
-    parser.add_argument(
-        "--project-root",
-        help="Base of relative paths; default: nearest directory with pyproject.toml",
-    )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def command(name, help_text):
+    def command(name: str, help_text: str) -> argparse.ArgumentParser:
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("--config", required=True, help="Experiment override YAML")
         sub.add_argument("--output", required=True)
@@ -100,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
         level=args.log_level.upper(),
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
-    config = load_config(args.config, project_root=args.project_root, preview=False)
+    config = load_config(Path(args.config))
 
     if args.command == "extract-acquisition":
         fov_jobs.extract_acquisition_job(config, args.acquisition, args.output)

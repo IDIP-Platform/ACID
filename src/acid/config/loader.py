@@ -1,106 +1,273 @@
-"""Load experiment settings and record output configuration snapshots.
+"""Load experiment settings from packaged defaults and workspace overrides.
 
-Merge packaged defaults with an optional experiment YAML, then record resolved settings before processing.
+Merge defaults with an optional override in a workspace's configs folder. Loading resolves settings without creating outputs.
 """
 
 import math
 import re
 from datetime import date
 from importlib.resources import files
-from os import PathLike
 from pathlib import Path
 
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, ListConfig, OmegaConf
+from omegaconf.errors import OmegaConfBaseException, ValidationError
+from yaml import YAMLError
+
+from acid.config import schema
 
 
-def _root(project_root: str | PathLike[str] | None) -> Path:
-    """Resolve an explicit project root or discover it from the working directory.
+def _workspace_root(config_file: Path | None) -> Path:
+    """Find the workspace from override placement, or use the working directory.
 
     Args:
-        project_root: Root path, or None to search the working directory and its
-            parents for the nearest pyproject.toml. Explicit paths need not exist.
+        config_file: Absolute override path, or None for defaults only.
 
     Returns:
-        Absolute root path with home-directory notation and symlinks resolved.
+        Path: Parent of configs, or the current working directory.
 
     Raises:
-        ValueError: If discovery finds no pyproject.toml.
+        ValueError: Override is not directly inside a configs directory.
     """
-    if project_root is not None:
-        return Path(project_root).expanduser().resolve()
-    for candidate in (Path.cwd(), *Path.cwd().parents):
-        if (candidate / "pyproject.toml").is_file():
-            return candidate
-    raise ValueError("Cannot find project root; pass project_root explicitly.")
+    if config_file is None:
+        return Path.cwd()
+    # Check physical placement too, so a file symlink cannot hide another workspace.
+    if (
+        config_file.parent.name != "configs"
+        or config_file.resolve().parent != config_file.parent.resolve()
+    ):
+        raise ValueError(
+            f"{config_file}: override must be directly inside its workspace's configs directory"
+        )
+    return config_file.parent.parent
 
 
-def _valid_axes(value: object) -> bool:
-    """Check the scalar and container types of an axis setting.
-
-    Args:
-        value: Candidate axis setting; tuples and booleans are not supported.
+def _load_defaults() -> DictConfig:
+    """Read fresh packaged defaults without resolving their references.
 
     Returns:
-        True for None, a built-in int, or a list of built-in ints, including an
-        empty list. Axis bounds, order, and duplicates are not checked.
+        DictConfig: Defaults with unknown core keys disabled; kwargs remain open.
+
+    Raises:
+        ValueError: The packaged YAML root is not a mapping.
     """
-    return (
-        value is None
-        or type(value) is int
-        or (isinstance(value, list) and all(type(axis) is int for axis in value))
+    config = OmegaConf.create(
+        files("acid.config").joinpath("default.yaml").read_text(encoding="utf-8")
+    )
+    if not isinstance(config, DictConfig):
+        raise ValueError(  # noqa: TRY004 - invalid YAML document shape is a configuration error
+            "Packaged default configuration must be a YAML mapping"
+        )
+    OmegaConf.set_struct(config, True)
+
+    def allow_kwargs(node: DictConfig) -> None:
+        for key in node:
+            # Do not evaluate references before overrides have been merged.
+            if OmegaConf.is_interpolation(node, key):
+                continue
+            value = node[key]
+            if isinstance(value, DictConfig):
+                if key.endswith("_kwargs"):
+                    OmegaConf.set_struct(value, False)
+                else:
+                    allow_kwargs(value)
+
+    allow_kwargs(config)
+    return config
+
+
+def _read_override(config_file: Path) -> DictConfig:
+    """Read an experiment mapping with its own explicit identifier.
+
+    Args:
+        config_file: Override YAML inside configs.
+
+    Returns:
+        DictConfig: Unmerged experiment settings.
+
+    Raises:
+        OSError: The file cannot be read.
+        ValueError: The root is not a mapping or experiment.id is missing/invalid.
+        yaml.YAMLError: YAML syntax is invalid.
+    """
+    try:
+        config = OmegaConf.create(config_file.read_text(encoding="utf-8"))
+    except (ValidationError, AssertionError) as exc:
+        raise ValueError(
+            f"{config_file}: configuration must be a YAML mapping"
+        ) from exc
+    if not isinstance(config, DictConfig):
+        raise ValueError(  # noqa: TRY004 - invalid YAML document shape is a configuration error
+            f"{config_file}: configuration must be a YAML mapping"
+        )
+
+    def reject_missing(node: DictConfig | ListConfig, prefix: str = "") -> None:
+        keys = node.keys() if isinstance(node, DictConfig) else range(len(node))
+        for key in keys:
+            field = f"{prefix}.{key}".strip(".")
+            if OmegaConf.is_missing(node, key):
+                raise ValueError(
+                    f"{field}: override contains a missing mandatory value"
+                )
+            if not OmegaConf.is_interpolation(node, key) and isinstance(
+                node[key], (DictConfig, ListConfig)
+            ):
+                reject_missing(node[key], field)
+
+    reject_missing(config)
+    identifier = OmegaConf.select(config, "experiment.id")
+    if not isinstance(identifier, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_-]*", identifier
+    ):
+        raise ValueError(f"{config_file}: override must provide a valid experiment.id")
+    return config
+
+
+def _field_references(values: dict[str, object], field: str) -> list[str]:
+    r"""Find configuration references without evaluating their expressions.
+
+    Args:
+        values: Unresolved configuration as plain containers.
+        field: Dot-separated setting whose references should be inspected.
+
+    Returns:
+        list[str]: Referenced fields in dotted form, with relative references
+            made absolute.
+    """
+    raw: object = values
+    for part in field.split("."):
+        if not isinstance(raw, dict) or part not in raw:
+            return []
+        raw = raw[part]
+    if not isinstance(raw, str):
+        return []
+
+    references = re.findall(r"(?<!\\)\$\{([.\w\[\]]+)\}", raw)
+    for index, reference in enumerate(references):
+        levels = len(reference) - len(reference.lstrip("."))
+        parts = re.findall(r"\w+", reference)
+        if levels:
+            parts = field.split(".")[:-levels] + parts
+        references[index] = ".".join(parts)
+    return references
+
+
+def _resolve_path(config: DictConfig, field: str, workspace_root: Path) -> None:
+    """Anchor one declared directory to the workspace in place.
+
+    Args:
+        config: Writable configuration with this field's dependencies resolved.
+        field: Dot-separated directory setting.
+        workspace_root: Absolute base for relative paths.
+
+    Raises:
+        ValueError: The setting is not a nonempty path string.
+        omegaconf.errors.OmegaConfBaseException: The setting cannot be resolved.
+    """
+    value = OmegaConf.select(config, field, throw_on_missing=True)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field}: expected a nonempty path string")
+    OmegaConf.update(
+        config,
+        field,
+        str(workspace_root / Path(value).expanduser()),
+        merge=False,
     )
 
 
-def _matches_default_type(value: object, reference: object) -> bool:
-    """Check whether a value has a type compatible with its default.
+def _resolve_config(config: DictConfig, workspace_root: Path) -> None:
+    """Resolve references and declared paths in place without creating directories.
 
     Args:
-        value: Setting to check.
-        reference: Default whose type defines compatibility.
-
-    Returns:
-        Whether value matches the default's type. Integer and float defaults
-        accept either numeric type but reject booleans; other defaults use
-        isinstance semantics. Numeric ranges and semantic validity are not checked.
-    """
-    expected = type(reference)
-    if expected in (int, float):
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
-    return isinstance(value, expected)
-
-
-def _check_types(value: object, reference: object, path: str = "") -> None:
-    """Check setting types against defaults without modifying either input.
-
-    None defaults leave values unrestricted. Nested paths ending in .axes also
-    accept None or integer lists. Unknown mapping keys are ignored here;
-    OmegaConf merge handles key validation separately.
-
-    Args:
-        value: Settings converted to plain Python containers or scalar values.
-        reference: Corresponding defaults in plain Python containers.
-        path: Dot-separated setting path used in errors and axis-type checks;
-            the empty string represents the root.
+        config: Fresh merged settings.
+        workspace_root: Absolute base for relative configured paths.
 
     Raises:
-        ValueError: If a value is None for a non-null default, or its type is
-            incompatible, except for the supported axis settings.
+        ValueError: A directory is not a nonempty string, or references cycle.
+        omegaconf.errors.OmegaConfBaseException: A reference or mandatory value is missing.
     """
-    if path.endswith(".axes") and _valid_axes(value):
+    unresolved = OmegaConf.to_container(config, resolve=False)
+    pending: set[str] = set()
+    complete: set[str] = set()
+
+    def resolve_field(field: str) -> None:
+        if field in complete:
+            return
+        if field in pending:
+            raise ValueError(f"{field}: cyclic configuration reference")
+        pending.add(field)
+        for reference in _field_references(unresolved, field):
+            resolve_field(reference)
+        if field in schema.PATH_FIELDS:
+            _resolve_path(config, field, workspace_root)
+        pending.remove(field)
+        complete.add(field)
+
+    # Finalize path dependencies before materializing references in other text.
+    for field in schema.PATH_FIELDS:
+        resolve_field(field)
+    OmegaConf.resolve(config)
+    OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
+
+
+def _validate_field_type(field: str, value: object) -> None:
+    """Check a setting's exact type, including the supported axis forms.
+
+    Args:
+        field: Dot-separated setting used to select its contract and report errors.
+        value: Resolved setting value.
+
+    Raises:
+        ValueError: The value does not match the field's type contract.
+    """
+    key = field.rsplit(".", 1)[-1]
+    if key == "axes":
+        valid = value is None or type(value) is int
+        if isinstance(value, list):
+            valid = all(type(axis) is int for axis in value)
+        if not valid:
+            raise ValueError(f"{field}: expected an integer, integer list, or null")
         return
-    if isinstance(reference, dict) and isinstance(value, dict):
-        for key, item in value.items():
-            if key in reference:
-                _check_types(item, reference[key], f"{path}.{key}".strip("."))
-        return
-    if reference is None:
-        return
-    if value is None:
-        raise ValueError(f"{path}: null is not supported for this setting")
-    if not _matches_default_type(value, reference):
-        raise ValueError(
-            f"{path}: expected {type(reference).__name__}, got {type(value).__name__}"
-        )
+
+    expected = (
+        (dict, type(None))
+        if key.endswith("_kwargs")
+        else schema.FIELD_TYPES.get(key, (str,))
+    )
+    if type(value) not in expected:
+        names = " or ".join(kind.__name__ for kind in expected)
+        raise ValueError(f"{field}: expected {names}, got {type(value).__name__}")
+
+
+def _validate_field_types(node: dict[str, object], prefix: str = "") -> None:
+    """Check nested setting types while leaving backend keyword contents open.
+
+    Args:
+        node: Resolved settings as a plain mapping.
+        prefix: Parent setting path; empty for the configuration root.
+
+    Raises:
+        ValueError: A setting does not match its declared type.
+    """
+    for key, value in node.items():
+        field = f"{prefix}.{key}".strip(".")
+        _validate_field_type(field, value)
+        if isinstance(value, dict) and not key.endswith("_kwargs"):
+            _validate_field_types(value, field)
+
+
+def _validate_config(config: DictConfig) -> None:
+    """Check explicit field types and configuration-only processing constraints.
+
+    Args:
+        config: Resolved settings; image availability and dimensions are not checked.
+
+    Raises:
+        ValueError: A setting violates its type, identity, date, or value constraint.
+    """
+    values = OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
+    _validate_field_types(values)
+    _validate_experiment(config)
+    _validate_processing(config)
 
 
 def _validate_experiment(config: DictConfig) -> None:
@@ -176,192 +343,60 @@ def _validate_processing(config: DictConfig) -> None:
         )
 
 
-def _validate(config: DictConfig) -> None:
-    """Validate experiment metadata and selected processing settings.
-
-    Args:
-        config: Full merged configuration; it is not modified. Validation does
-            not inspect microscopy inputs or cover every scientific parameter.
-
-    Raises:
-        ValueError: If an experiment identifier, date, or processing constraint
-            is invalid.
-        TypeError: If an experiment text field is not a string.
-    """
-    _validate_experiment(config)
-    _validate_processing(config)
-
-
-def _normalize_paths(node: DictConfig, root: Path) -> None:
-    """Resolve directory settings in a writable configuration in place.
-
-    Traverse nested mappings and normalize keys ending in _dir or _directory,
-    plus directory and output_root. Expand home-directory notation and resolve
-    relative paths against root; absolute paths keep their own root. Earlier
-    updates remain if a later setting fails. No directories are created.
-
-    Args:
-        node: Writable DictConfig containing directory-path strings.
-        root: Absolute base directory for relative paths.
-
-    Raises:
-        ValueError: If a directory setting is not a string, is empty, or contains
-            only whitespace.
-    """
-    for key in node:
-        if not isinstance(key, str):
-            continue
-        value = node[key]
-        if isinstance(value, DictConfig):
-            _normalize_paths(value, root)
-        elif key.endswith(("_dir", "_directory")) or key in (
-            "directory",
-            "output_root",
-        ):
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{key} must be a nonempty path string")
-            node[key] = str((root / Path(value).expanduser()).resolve())
-
-
 def load_config(
-    config_file: str | PathLike[str] | None = None,
+    config_file: Path | None = None,
     *,
-    project_root: str | PathLike[str] | None = None,
-    preview: bool = True,
+    show_config: bool = False,
 ) -> DictConfig:
     r"""Load defaults with an optional experiment override.
 
-    Merge mappings recursively, replace lists, and resolve interpolations. Expand ~ and
-    resolve directory paths against the project root. No outputs are created.
+    Merge mappings recursively and replace lists. Relative directories use the
+    workspace containing configs, or the working directory for defaults only.
+    Loading creates no outputs. Checks cover types and selected constraints;
+    input availability and image-dependent checks belong to processing stages.
 
     Args:
-        config_file: Override YAML (absolute or root-relative); None uses defaults.
-            The filename stem must match experiment.id: ASCII letters/digits,
-            underscores or hyphens, starting with a letter/digit.
-        project_root: Base for relative paths; None finds the nearest
-            pyproject.toml in the working directory or its parents. Explicit
-            roots need not exist.
-        preview: Print the experiment, overrides, and shared paths to stdout.
+        config_file: Override directly inside configs. Relative filenames use the
+            working directory. None loads packaged default.yaml. Overrides must
+            declare experiment.id; it need not match the filename.
+        show_config: Print the validated, resolved YAML to stdout. Defaults to False.
 
     Returns:
         DictConfig: Independent, read-only settings with absolute directory paths.
 
     Raises:
-        FileNotFoundError: Override path is not a file.
-        ValueError: Root discovery fails, loaded YAML is not a mapping, or
-            settings are invalid.
-        omegaconf.errors.ConfigKeyError: Unknown override key.
-        omegaconf.errors.OmegaConfBaseException: Merge or interpolation failure.
-        yaml.YAMLError: Malformed configuration YAML.
-        OSError: Unreadable configuration or unsupported scalar YAML root.
+        OSError: A configuration file cannot be read.
+        ValueError: Override placement, document shape, or a setting is invalid.
+        omegaconf.errors.OmegaConfBaseException: An unknown key, missing value,
+            or invalid reference prevents construction.
+        yaml.YAMLError: Configuration YAML is malformed.
 
     Examples:
         >>> from pathlib import Path
         >>> from tempfile import TemporaryDirectory
         >>> from acid.config import load_config
         >>> with TemporaryDirectory() as directory:
-        ...     root = Path(directory)
-        ...     _ = (root / "demo.yaml").write_text(
-        ...         "experiment: {id: demo, title: Trial}\n", encoding="utf-8"
-        ...     )
-        ...     config = load_config("demo.yaml", project_root=root, preview=False)
+        ...     folder = Path(directory) / "configs"
+        ...     folder.mkdir()
+        ...     source = folder / "settings.yaml"
+        ...     _ = source.write_text("experiment: {id: demo, title: Trial}\n")
+        ...     config = load_config(source)
         ...     print(config.experiment.title)
         Trial
-
-    Notes:
-        Validation covers default types and selected stage constraints; image
-        and axis checks belong to processing stages. Call
-        [prepare_output][acid.config.loader.prepare_output] before writing results.
     """
-    root = _root(project_root)
-    default = OmegaConf.create(
-        files("acid.config").joinpath("default.yaml").read_text()
-    )
-    if not isinstance(default, DictConfig):
-        raise ValueError(  # noqa: TRY004 - malformed YAML roots are configuration errors
-            "Packaged default configuration must be a YAML mapping"
-        )
-    baseline = OmegaConf.to_container(default, resolve=True)
-    OmegaConf.set_struct(default, True)
-    override = OmegaConf.create({})
     if config_file is not None:
-        path = root / Path(config_file).expanduser()
-        if not path.is_file():
-            raise FileNotFoundError(f"Configuration file not found: {path}")
-        loaded_override = OmegaConf.load(path)
-        if not isinstance(loaded_override, DictConfig):
-            raise ValueError("Configuration must be a YAML mapping")
-        override = loaded_override
-        if OmegaConf.select(override, "experiment.id") != path.stem:
-            raise ValueError(
-                f"experiment.id must match configuration filename: {path.stem}"
-            )
-    config = OmegaConf.merge(default, override)
-    if not isinstance(config, DictConfig):
-        raise ValueError(  # noqa: TRY004 - keep YAML root errors consistent
-            "Merged configuration must be a YAML mapping"
-        )
-    OmegaConf.resolve(config)
-    _check_types(OmegaConf.to_container(config), baseline)
-    _validate(config)
-    _normalize_paths(config, root)
-    if preview:
-        print(f"Experiment: {config.experiment.id} — {config.experiment.title}")
-        print("Overrides:\n" + OmegaConf.to_yaml(override))
-        print("Resolved directories:\n" + OmegaConf.to_yaml(config.shared.paths))
+        config_file = Path(config_file).absolute()
+    workspace_root = _workspace_root(config_file)
+    config = _load_defaults()
+    try:
+        if config_file is not None:
+            config = OmegaConf.merge(config, _read_override(config_file))
+        _resolve_config(config, workspace_root)
+        _validate_config(config)
+    except (ValueError, TypeError, OmegaConfBaseException, YAMLError) as exc:
+        exc.add_note(f"Configuration source: {config_file or 'packaged default.yaml'}")
+        raise
     OmegaConf.set_readonly(config, True)
+    if show_config:
+        print(OmegaConf.to_yaml(config), end="")
     return config
-
-
-def prepare_output(config: DictConfig) -> Path:
-    """Create or check the experiment's configuration snapshot.
-
-    Write shared.output_root/config.resolved.yaml, creating missing parents.
-    Existing snapshots must match the supplied settings after YAML resolution
-    and key sorting.
-
-    Args:
-        config: Resolved settings from
-            [load_config][acid.config.loader.load_config]; not modified.
-
-    Returns:
-        Path: Existing or newly created snapshot.
-
-    Raises:
-        ValueError: Snapshot differs; choose a new experiment ID or output root.
-        OSError: Snapshot/directory I/O fails, including concurrent creation.
-        omegaconf.errors.OmegaConfBaseException: Missing settings or
-            resolution/serialization failure.
-        yaml.YAMLError: Malformed snapshot YAML.
-
-    Examples:
-        >>> from tempfile import TemporaryDirectory
-        >>> from acid.config import load_config, prepare_output
-        >>> with TemporaryDirectory() as directory:
-        ...     config = load_config(project_root=directory, preview=False)
-        ...     snapshot = prepare_output(config)
-        ...     print(prepare_output(config) == snapshot)
-        True
-
-    Notes:
-        Missing snapshots are recreated, even beside existing results; this does
-        not verify those results' settings. Later stages may overwrite results.
-        Snapshots omit input checksums and software versions.
-    """
-    output = Path(config.shared.output_root)
-    snapshot = output / "config.resolved.yaml"
-    text = OmegaConf.to_yaml(config, resolve=True, sort_keys=True)
-    if snapshot.exists():
-        previous = OmegaConf.to_yaml(
-            OmegaConf.load(snapshot), resolve=True, sort_keys=True
-        )
-        if previous != text:
-            raise ValueError(
-                f"Configuration differs from {snapshot}. Choose a new experiment ID "
-                "or output root to retain separate results."
-            )
-        return snapshot
-    output.mkdir(parents=True, exist_ok=True)
-    with snapshot.open("x", encoding="utf-8") as stream:
-        stream.write(text)
-    return snapshot

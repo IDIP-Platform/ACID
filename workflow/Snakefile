@@ -68,7 +68,7 @@ from pathlib import Path
 import pandas as pd
 from snakemake.logging import logger
 
-from acid.config import load_config, prepare_output
+from acid.config import load_config, ensure_config_snapshot
 from acid.image_processing.fov_extraction import discover_acquisitions
 from acid.pipeline.records import list_fov_names, make_batches, select_stage_rows
 from acid.utils.metadata.saving import build_undated_metadata_dataframe_filename
@@ -87,18 +87,15 @@ if not config.get("acid_config"):
         "Pass the ACID configuration: --config acid_config=configs/<id>.yaml"
     )
 
-ACID_CONFIG = config["acid_config"]
-# Relative paths in the ACID config are resolved from the repository root
-# (the parent of workflow/); tests pass another root with project_root=...
-ROOT = Path(config.get("project_root", Path(workflow.basedir).parent)).resolve()
-CFG = load_config(ACID_CONFIG, project_root=ROOT, preview=False)
+# Pass an absolute source to every worker so job working directories do not
+# change which experiment is loaded. The source's configs/ parent defines paths.
+ACID_CONFIG = Path(config["acid_config"]).absolute()
+CFG = load_config(ACID_CONFIG)
 
 OUTPUT_ROOT = Path(CFG.shared.output_root)
 WORK = OUTPUT_ROOT / "work"  # per-acquisition CSVs and per-batch JSON records
 LOGS = OUTPUT_ROOT / "logs"  # one log file per job
-# Command prefix of every rule; the job loads the same config with the same
-# root. Both are quoted for the shell (paths may contain spaces).
-ACID = f"python -m acid.pipeline --project-root {shlex.quote(str(ROOT))}"
+ACID = "python -m acid.pipeline"
 ACID_CONFIG_ARG = shlex.quote(str(ACID_CONFIG))
 
 
@@ -185,7 +182,7 @@ onstart:
     # Writes config.resolved.yaml, or stops if the output folder was made
     # with different settings (same check as in every notebook). Not run in
     # dry runs.
-    prepare_output(CFG)
+    ensure_config_snapshot(CFG)
 
 
 # ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ batch. The merge jobs in `acid.pipeline.merge_jobs` then combine these files
 into the stage's metadata CSV.
 
 Every job takes the whole configuration (`load_config`), calls
-`prepare_output(config)` like the notebooks, reads its input metadata from an
+`ensure_config_snapshot(config)` like the notebooks, reads its input metadata from an
 explicit path and selects its rows with `select_stage_rows`, so that the
 `row_index` of each result record matches the row the merge job updates.
 A FOV that cannot be processed gives a failure record, not an exception.
@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 from omegaconf import DictConfig
 
-from acid.config import prepare_output
+from acid.config import ensure_config_snapshot
 from acid.feature_extraction.pipeline import extract_features_batch
 from acid.image_processing.background.apply_background_correction import (
     apply_background_correction_batch,
@@ -68,7 +68,7 @@ def extract_acquisition_job(
     Raises:
         ValueError: If not exactly five channels are configured.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.field_of_view_extraction
     if len(cfg.image_metadata.channels) != 5:
         raise ValueError("This extraction workflow requires five configured channels")
@@ -109,7 +109,7 @@ def measure_quality_job(
     Returns:
         Path: `output_json`.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.quality_control
     columns = cfg.metadata.dataframe_columns
     metadata_df = _load_stage_rows(input_metadata, "quality_control", config)
@@ -161,7 +161,7 @@ def correct_background_job(
     Returns:
         Path: `output_json`.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.background_correction
     metadata_df = _load_stage_rows(input_metadata, "background_correction", config)
     backgrounds, _ = load_background_function(
@@ -182,7 +182,7 @@ def segment_job(
     input_metadata: str | Path,
     fovs: list[str],
     output_json: str | Path,
-    model=None,
+    model: object | None = None,
 ) -> Path:
     """Segment a batch of fields of view with one model (part5).
 
@@ -201,15 +201,15 @@ def segment_job(
     Returns:
         Path: `output_json`.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     cfg = config.object_segmentation
     metadata_df = _load_stage_rows(input_metadata, "object_segmentation", config)
     rows = select_fov_rows(metadata_df, fovs, config)
     if model is None:
         # Imported here: torch/cellpose are slow to import and not needed elsewhere.
-        from acid.segmentation.registry import create_segmentation_model
+        from acid.segmentation import registry  # noqa: PLC0415
 
-        model = create_segmentation_model(name=cfg.processing.model_backend)
+        model = registry.create_segmentation_model(name=cfg.processing.model_backend)
     Path(config.shared.paths.segmentation_masks_dir).mkdir(parents=True, exist_ok=True)
 
     records = apply_segmentation_batch(rows, model, cfg, config.shared.paths)
@@ -238,7 +238,7 @@ def extract_features_job(
     Returns:
         Path: `output_json`.
     """
-    prepare_output(config)
+    ensure_config_snapshot(config)
     metadata_df = _load_stage_rows(input_metadata, "feature_extraction", config)
     rows = select_fov_rows(metadata_df, fovs, config)
     Path(config.shared.paths.feature_tables_dir).mkdir(parents=True, exist_ok=True)
@@ -255,5 +255,7 @@ def extract_features_job(
 # ----------------------------------------------------------
 
 
-def _load_stage_rows(input_metadata, stage, config):
+def _load_stage_rows(
+    input_metadata: str | Path, stage: str, config: DictConfig
+) -> pd.DataFrame:
     return select_stage_rows(load_metadata_file(input_metadata), stage, config)

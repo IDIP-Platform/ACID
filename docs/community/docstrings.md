@@ -32,7 +32,7 @@ For scientific APIs, document applicable axes, time support, channel identity, d
 
 Package and module pages use the mkdocstrings root heading as their single page title; do not add a Markdown heading for the same symbol. The root package overview generates its subpackage table with `summary.modules`; each package index generates an immediate-module table with `summary.modules`, explicit members, and the `.py` suffix. Descriptions come from the first line of each child’s docstring, so do not repeat module inventories in package docstrings. Keep the root introduction in `acid/__init__.py` without copying child descriptions. Keep the sidebar shallow: root package → package → immediate module; nested packages link to their own overview.
 
-Use source-level references such as `[loader.py][acid.config.loader]`. Render functions and classes inline on their owning module’s page; methods remain with their class. Select members explicitly to avoid rendering imported objects or private helpers. Preserve old URLs and anchors when moving entries.
+Use source-level references such as `[loader.py][acid.config.loader]`. Render functions and classes inline on their owning module’s page; methods remain with their class. Select members explicitly to avoid rendering imported objects or private helpers. Preserve old page URLs with redirects when moving entries; do not add visible blocks of legacy API links.
 
 Use synthetic arrays or temporary files in examples; require no private ND2 data, network, or GPU. Execute examples through pytest. The [configuration loader](../reference/api_reference/config/loader.md) is the maintained pilot.
 

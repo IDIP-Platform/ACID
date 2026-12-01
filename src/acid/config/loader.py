@@ -1,6 +1,8 @@
 """Load experiment settings from packaged defaults and workspace overrides.
 
-Merge defaults with an optional override in a workspace's configs folder. Loading resolves settings without creating outputs.
+Merge defaults with an optional override in a workspace's configs folder. Resolve
+default paths from the repository root when called within a checkout, without
+creating outputs.
 """
 
 import math
@@ -16,20 +18,41 @@ from yaml import YAMLError
 from acid.config import schema
 
 
+def _find_repository_root(start_directory: Path) -> Path | None:
+    """Find the nearest repository root containing a directory.
+
+    Recognize this repository by its project file and packaged default settings.
+
+    Args:
+        start_directory: Directory from which to search upward.
+
+    Returns:
+        Path | None: Repository root, or None if no checkout is found.
+    """
+    for candidate_directory in (start_directory, *start_directory.parents):
+        if (candidate_directory / "pyproject.toml").is_file() and (
+            candidate_directory / "src/acid/config/default.yaml"
+        ).is_file():
+            return candidate_directory
+    return None
+
+
 def _workspace_root(config_file: Path | None) -> Path:
-    """Find the workspace from override placement, or use the working directory.
+    """Find the directory used to resolve relative configuration paths.
 
     Args:
         config_file: Absolute override path, or None for defaults only.
 
     Returns:
-        Path: Parent of configs, or the current working directory.
+        Path: Override workspace, repository root, or working directory.
 
     Raises:
         ValueError: Override is not directly inside a configs directory.
     """
     if config_file is None:
-        return Path.cwd()
+        working_directory = Path.cwd()
+        repository_root = _find_repository_root(working_directory)
+        return repository_root if repository_root is not None else working_directory
     # Check physical placement too, so a file symlink cannot hide another workspace.
     if (
         config_file.parent.name != "configs"
@@ -351,7 +374,8 @@ def load_config(
     r"""Load defaults with an optional experiment override.
 
     Merge mappings recursively and replace lists. Relative directories use the
-    workspace containing configs, or the working directory for defaults only.
+    workspace containing configs. Defaults use the repository root when loaded
+    from within a checkout, or the working directory elsewhere.
     Loading creates no outputs. Checks cover types and selected constraints;
     input availability and image-dependent checks belong to processing stages.
 

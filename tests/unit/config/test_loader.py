@@ -50,6 +50,15 @@ def test_paths_from_notebook_directory(monkeypatch):
     assert config.shared.output_root == str(ROOT / "data/processed/exp_001")
 
 
+@pytest.mark.parametrize("directory", [ROOT, ROOT / "notebooks_refactored"])
+def test_default_paths_use_repository_root(directory, monkeypatch):
+    """Anchor packaged defaults to the checkout from its root or a notebook."""
+    monkeypatch.chdir(directory)
+    config = load_config()
+    assert config.shared.paths.raw_acquisitions_dir == str(ROOT / "data/raw")
+    assert config.shared.output_root == str(ROOT / "data/processed/default")
+
+
 @pytest.mark.parametrize(
     "text,error",
     [
@@ -408,8 +417,8 @@ def test_loading_is_readonly_and_does_not_write(tmp_path, monkeypatch, capsys):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_defaults_use_working_directory_without_discovery(tmp_path, monkeypatch):
-    """Use the exact working directory even beneath a project marker."""
+def test_defaults_use_working_directory_outside_repository(tmp_path, monkeypatch):
+    """Ignore an unrelated project marker outside the ACID checkout."""
     (tmp_path / "pyproject.toml").write_text("")
     notebook_directory = tmp_path / "notebooks"
     notebook_directory.mkdir()

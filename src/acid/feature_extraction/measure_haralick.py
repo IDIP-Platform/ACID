@@ -1,98 +1,114 @@
-from collections.abc import Sequence
-import numpy as np
-import dask.bag as db
-import pandas as pd
-from .graycoprops_compiled import graycoprops
-from skimage.feature import graycomatrix
-from skimage.morphology import disk, erosion
-from skimage.measure import regionprops, regionprops_table
-from skimage.util.shape import view_as_windows
+"""Measure image texture using gray-level co-occurrence matrices (GLCMs).
 
-# from skimage.exposure import rescale_intensity
-from acid.utils.miscellaneous_utils import _normalize_to_list
-from acid.image_processing.rescale_intensity import quantize_image
+Compute texture measurements for whole images, create local texture maps,
+and summarize those maps within labeled objects. Multichannel images are
+processed one channel at a time.
 
+Use `measure_haralick_image` for whole-image measurements,
+`glcm_feature_map` for local texture maps, and
+`measure_haralick_features` for measurements per labeled object.
 
-"""
-SUMMARY OF FUNCTIONS:
+The original module was reused from the nef_screen project and later
+extended in ACID. GLCMs are built with scikit-image; texture properties
+are calculated with ACID's Numba-adapted `graycoprops` implementation.
 
-- measure_haralick_image: measures haralick features on an entire image.
+### Summary of Functions:
 
-- glcm_feature_map_ch: computes a Haralick feature map for one object (mask)
-and a one image channel.
-If a mask is passed, the feature map is only computed inside the mask.
-If no mask is passed, the feature map is computed on the entire image.
+- `measure_haralick_image`: measures haralick features on an entire image.
 
-- glcm_feature_map: computes a Haralick feature map for one object (mask, ref to glcm_feature_map_ch)
-and a multi-channel image, by iterating glcm_feature_map_ch per each channel and concatenating the results.
+- `glcm_feature_map_ch`: computes a Haralick feature map for one object (mask)
+    and a one image channel.
+    If a mask is passed, the feature map is only computed inside the mask.
+    If no mask is passed, the feature map is computed on the entire image.
 
-- parallel_glcm_feature_map: computes a Haralick feature map for all the label objects in a label_image.
-If the input image has multiple channels, the feature maps can be computed per each channel independently.
-Takes advantage of Dask to parallelize the computation of feature maps per each object and (eventually)
-per each channel.
+- `glcm_feature_map`: computes a Haralick feature map for one object (mask, ref to glcm_feature_map_ch)
+    and a multi-channel image, by iterating glcm_feature_map_ch per each channel and concatenating the results.
 
-- measure_haralick_features: uses parallel_glcm_feature_map to compute the haralick feature maps of all the label objects
-in a label_image, then measures the regionprops for all the label objects in a label_image based on the computed
-haralick feature maps.
+- `parallel_glcm_feature_map`: computes a Haralick feature map for all the label objects in a label_image.
+    If the input image has multiple channels, the feature maps can be computed per each channel independently.
+    Takes advantage of Dask to parallelize the computation of feature maps per each object and (eventually)
+    per each channel.
+
+- `measure_haralick_features`: uses parallel_glcm_feature_map to compute the haralick feature maps of all the label objects
+    in a label_image, then measures the regionprops for all the label objects in a label_image based on the computed
+    haralick feature maps.
 
 
-=== === ===
-HARALICK FEATURES:
+### Haralick Features:
+
 Haralick features are texture features based on the gray-level co-occurrence matrix (GLCM) of an image.
 The basic idea is to quantify how often different combinations of pixel brightness values (gray levels) occur in an image,
 by comparing pairs of pixels separated by a certain distance and angle.
 
-- Contrast: Local intensity variation — how much neighboring pixels differ.
-High when: The image has strong edges or sharp transitions (high texture contrast).
-Low when: The image is smooth or uniform, with little gray-level variation.
+- **Contrast:** Local intensity variation — how much neighboring pixels differ.
+    - **High when:** The image has strong edges or sharp transitions (high texture contrast).
+    - **Low when:** The image is smooth or uniform, with little gray-level variation.
 
-- Dissimilarity: Average gray-level difference between neighboring pixels (like contrast, but linear rather than squared).
-High when: Adjacent pixels have large intensity differences.
-Low when: Neighboring pixels have similar intensities.
+- **Dissimilarity:** Average gray-level difference between neighboring pixels (like contrast, but linear rather than squared).
+    - **High when:** Adjacent pixels have large intensity differences.
+    - **Low when:** Neighboring pixels have similar intensities.
 
-- Homogeneity (also called Inverse Difference Moment): Closeness of GLCM elements to the diagonal — i.e., similarity of neighboring pixels.
-High when: Texture is smooth, with little contrast and gradual transitions.
-Low when: Texture is rough or has strong contrasts (values far from diagonal).
+- **Homogeneity (also called Inverse Difference Moment):** Closeness of GLCM elements to the diagonal — i.e., similarity of neighboring pixels.
+    - **High when:** Texture is smooth, with little contrast and gradual transitions.
+    - **Low when:** Texture is rough or has strong contrasts (values far from diagonal).
 
-- Energy: Square root of ASM — same interpretation, just rescaled.
-High when: Texture is consistent or periodic.
-Low when: Texture is noisy or heterogeneous.
+- **Energy:** Square root of ASM — same interpretation, just rescaled.
+    - **High when:** Texture is consistent or periodic.
+    - **Low when:** Texture is noisy or heterogeneous.
 
-- Correlation: Linear relationship between neighboring gray levels — the degree to which a pixel’s intensity can be predicted from its neighbor.
-High when: There’s structured, repetitive texture or gradients (predictable intensity relationships).
-Low when: Texture is random, or gray levels vary without relation.
+- **Correlation:** Linear relationship between neighboring gray levels — the degree to which a pixel's intensity can be predicted from its neighbor.
+    - **High when:** There's structured, repetitive texture or gradients (predictable intensity relationships).
+    - **Low when:** Texture is random, or gray levels vary without relation.
 
-- ASM (Angular Second Moment): Uniformity / orderliness of texture; based on squared GLCM values.
-High when: Texture is highly uniform (repeating pattern, single tone).
-Low when: Texture is random or varied (many co-occurring gray levels).
+- **ASM (Angular Second Moment):** Uniformity / orderliness of texture; based on squared GLCM values.
+    - **High when:** Texture is highly uniform (repeating pattern, single tone).
+    - **Low when:** Texture is random or varied (many co-occurring gray levels).
 
-- Mean: Average value of the GLCM.
+- **Mean:** Average value of the GLCM.
 
-- Variance: Spread of the gray-level distribution around the mean; indicates overall intensity dispersion.
+- **Variance:** Spread of the gray-level distribution around the mean; indicates overall intensity dispersion.
 
-- Std: Standard deviation of the GLCM.
+- **Std:** Standard deviation of the GLCM.
 
-- Entropy: Texture randomness or complexity.
-High when: The image has irregular, heterogeneous patterns and many gray-level combinations (noisy, complex texture).
-Low when: The texture is regular or uniform, with few dominant gray-level relationships.
-
-
-FOR DEAILS ON HARALICK FEATURES AND THEIR COMPUTATION, SEE:
-https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
-https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops
-https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html).
+- **Entropy:** Texture randomness or complexity.
+    - **High when:** The image has irregular, heterogeneous patterns and many gray-level combinations (noisy, complex texture).
+    - **Low when:** The texture is regular or uniform, with few dominant gray-level relationships.
 
 
-=== === ===
-IMPORTANT NOTE:
-As for CellProfiler (https://cellprofiler-manual.s3.amazonaws.com/CPmanual/MeasureTexture.html)
-by default the gray intensity levels are min-max normalized per object bounding box to
-8 levels (0-7) before calculating the GLCM and the haralick features.
-This behavior falls back to the function glcm_feature_map_ch. The behaviour can be
-changed by passing the 'levels' argument in graycomtx_kwargs.
-Ref to the documentation of the functions glcm_feature_map_ch and
-parallel_glcm_feature_map for more details.
+**For details on Haralick features and their computation, see:**
+
+- https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
+- https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops
+- https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html).
+
+
+!!! note "IMPORTANT NOTE:"
+    As for CellProfiler (https://cellprofiler-manual.s3.amazonaws.com/CPmanual/MeasureTexture.html)
+    by default the gray intensity levels are min-max normalized per object bounding box to
+    8 levels (0-7) before calculating the GLCM and the haralick features.
+    This behavior falls back to the function glcm_feature_map_ch. The behaviour can be
+    changed by passing the 'levels' argument in graycomtx_kwargs.
+    Ref to the documentation of the functions glcm_feature_map_ch and
+    parallel_glcm_feature_map for more details.
+
 """
+
+from collections.abc import Sequence
+
+import dask.bag as db
+import numpy as np
+import pandas as pd
+from skimage.feature import graycomatrix
+from skimage.measure import regionprops, regionprops_table
+from skimage.morphology import disk, erosion
+from skimage.util.shape import view_as_windows
+
+from acid.image_processing.rescale_intensity import quantize_image
+
+# from skimage.exposure import rescale_intensity
+from acid.utils.miscellaneous_utils import _normalize_to_list
+
+from .graycoprops_compiled import graycoprops
 
 
 def name_column(
@@ -107,7 +123,7 @@ def name_column(
         prefix_sep = "_"
 
     if suffix_sep is None:
-        suffix_sep: str = "_"
+        suffix_sep = "_"
 
     if prefix != None and suffix == None:
         if prefix_sep != None:
@@ -135,15 +151,14 @@ def name_column(
 
 
 def measure_haralick_image(
-    image: np.array,
+    image: np.ndarray,
     prop: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     graycomtx_kwargs: dict | None = None,
     sep: str | None = None,
 ) -> pd.Series:
-    """
-    Measure haralick features on an entire image.
+    """Measure haralick features on an entire image.
 
     Measurements are based on skimage.feature.graycomatrix and skimage.feature.graycoprops (see their documentation for details
     https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
@@ -193,7 +208,6 @@ def measure_haralick_image(
     used, their index is still indicated, as 0, in the measurement name.
 
     """
-
     # set default properties
     if prop is None:
         prop = [
@@ -333,8 +347,8 @@ def measure_haralick_image(
 def glcm_feature_map_ch(
     image: np.typing.ArrayLike,
     props: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     mask: np.typing.ArrayLike | None = None,
     window_shape: int | tuple = 11,
     graycomtx_kwargs: dict | None = None,
@@ -342,9 +356,8 @@ def glcm_feature_map_ch(
     windows_kwargs: dict | None = None,
     zeros_kwargs: dict | None = None,
     concat_kwargs: dict | None = None,
-) -> np.array:
-    """
-    Compute a Haralick feature map for one object.
+) -> np.ndarray:
+    """Compute a Haralick feature map for one object.
 
     Image must be 2D (as a corollary, the image is single channel). If 'levels' is
     passed to graycomtx_kwargs, only integer typed input images are
@@ -434,7 +447,6 @@ def glcm_feature_map_ch(
     are stacked.
 
     """
-
     # use default properties
     if props is None:
         props = ["contrast"]
@@ -598,8 +610,8 @@ def glcm_feature_map_ch(
 def glcm_feature_map(
     image: np.typing.ArrayLike,
     props: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     mask: np.typing.ArrayLike | None = None,
     channel_axis: int | None = None,
     window_shape: int | tuple = 11,
@@ -613,9 +625,8 @@ def glcm_feature_map(
     stack_kwargs: dict | None = None,
     feature_concat_axis: int = -1,
     feature_concat_kwargs: dict | None = None,
-) -> np.array:
-    """
-    Wrapper around glcm_feature_map_ch to support multi-channel images.
+) -> np.ndarray:
+    """Wrapper around glcm_feature_map_ch to support multi-channel images.
 
     If channel_axis is None:
         - behaves exactly like glcm_feature_map_ch
@@ -685,7 +696,6 @@ def glcm_feature_map(
         rescaled to 8 intensity levels (0-7) before calculating the GLCM for that channel.
     Ref to the documentation of glcm_feature_map_ch for more details.
     """
-
     # Single-channel case → delegate directly
     if channel_axis is None:
         return glcm_feature_map_ch(
@@ -779,8 +789,8 @@ def glcm_object(
     region,
     channel_index: int = -1,
     props: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     window_shape: int | tuple = 11,
     graycomtx_kwargs: dict | None = None,
     pad_kwargs: dict | None = None,
@@ -788,8 +798,7 @@ def glcm_object(
     zeros_kwargs: dict | None = None,
     glcm_concat_kwargs: dict | None = None,
 ) -> tuple:
-    """
-    Wrapper for Dask: computes feature map for a region/segmented object in a given channel.
+    """Wrapper for Dask: computes feature map for a region/segmented object in a given channel.
 
     See glcm_feature_map for details.
 
@@ -801,7 +810,6 @@ def glcm_object(
     image/object is rescaled to 8 intensity levels (0-7) before calculating the GLCM.
     Ref to the documentation of glcm_feature_map_ch for more details.
     """
-
     # Get the region/object bounding box for the intensity image
     # (aka - the image for which haralick feature map has to be computed cropped to contain the region/object)
     sub_image = region.intensity_image[..., channel_index]  # pick channel
@@ -830,11 +838,11 @@ def glcm_object(
 
 
 def parallel_glcm_feature_map(
-    image: np.array,
-    label_image: np.array,
+    image: np.ndarray,
+    label_image: np.ndarray,
     props: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     channel_axis: int | None = -1,
     window_shape: int | tuple = 11,
     regionprops_kwargs: dict | None = None,
@@ -844,9 +852,8 @@ def parallel_glcm_feature_map(
     windows_kwargs: dict | None = None,
     zeros_kwargs: dict | None = None,
     glcm_concat_kwargs: dict | None = None,
-) -> np.array:
-    """
-    Compute a Haralick feature map for all the label objects in a label_image. If the input image has multiple channels,
+) -> np.ndarray:
+    """Compute a Haralick feature map for all the label objects in a label_image. If the input image has multiple channels,
     the feature maps can be computed per each channel independently by passing the axis to channel_axis.
 
     ===
@@ -1091,8 +1098,7 @@ def parallel_glcm_feature_map(
 
 
 def haralick_compute_feature_count(kwargs, n_channels):
-    """
-    helper to get the number of feature functions computed by glcm_feature_map_ch,
+    """Helper to get the number of feature functions computed by glcm_feature_map_ch,
     glcm_feature_map and parallel_glcm_feature_map.
     This is only used in combination with dask.map_overlap.
     """
@@ -1114,11 +1120,9 @@ def haralick_compute_feature_count(kwargs, n_channels):
 def haralick_prop_ch_map(
     props: Sequence, distances: Sequence, angles: Sequence, sep: str = "_"
 ) -> dict:
-    """
-    Builds a dictionary mapping the haralick feature map channel index to the corresponding property, distance and angle.
+    """Builds a dictionary mapping the haralick feature map channel index to the corresponding property, distance and angle.
     This is useful for renaming the columns of regionprops_table output when measuring haralick feature maps.
     """
-
     # Initialize the output dictionary, to be updated
     output_dict = {}
 
@@ -1142,8 +1146,8 @@ def haralick_prop_ch_map(
 
 
 def haralick_regionprops_channel(
-    image: np.array,
-    label_image: np.array,
+    image: np.ndarray,
+    label_image: np.ndarray,
     props: Sequence,
     distances: Sequence,
     angles: Sequence,
@@ -1151,8 +1155,7 @@ def haralick_regionprops_channel(
     regionprops_kwargs: dict | None = None,
     suffix: str | None = None,
 ) -> pd.DataFrame:
-    """
-    Computes regionprops_table for a a stack of haralick feature maps and renames the columns of the
+    """Computes regionprops_table for a a stack of haralick feature maps and renames the columns of the
     output table appropriately.
 
     Feature maps are assumed to be stacked on the last dimension (position -1) of image, in the following order:
@@ -1181,7 +1184,6 @@ def haralick_regionprops_channel(
     See measure_haralick_features (below) for details.
     === === ===
     """
-
     # use defaults
     if sep is None:
         sep = "_"
@@ -1263,11 +1265,11 @@ def haralick_regionprops_channel(
 
 
 def measure_haralick_features(
-    image: np.array,
-    label_image: np.array,
+    image: np.ndarray,
+    label_image: np.ndarray,
     props: str | Sequence | None = None,
-    distances: int | float | tuple | list | Sequence | None = None,
-    angles: int | float | tuple | list | Sequence | None = None,
+    distances: float | tuple | list | Sequence | None = None,
+    angles: float | tuple | list | Sequence | None = None,
     channel_axis: int | None = -1,
     window_shape: int | tuple = 11,
     regionprops_kwargs: dict | None = None,
@@ -1283,8 +1285,7 @@ def measure_haralick_features(
     erosion_warning: bool = True,
     sep: str | None = None,
 ) -> pd.DataFrame:
-    """
-    Given an image (2D or 3D multi-channel) and a labelled image (2D, same shape as image excluding channel axis if present),
+    """Given an image (2D or 3D multi-channel) and a labelled image (2D, same shape as image excluding channel axis if present),
     the function:
     1) computes haralick feature maps per each label object of the labelled image and per each channel of the input image. This
     is done by calling parallel_glcm_feature_map. Thus, per each channel, a feature map is computed per each
@@ -1444,7 +1445,6 @@ def measure_haralick_features(
     and with multiple label objects.
 
     """
-
     # Copy image and label
     original_image = image.copy()
     original_label_image = label_image.copy()

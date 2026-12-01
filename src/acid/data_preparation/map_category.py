@@ -1,5 +1,9 @@
-import pandas as pd
+"""Map plate-layout treatments and parse condition labels."""
+
+import warnings
 from collections.abc import Sequence
+
+import pandas as pd
 from omegaconf import DictConfig
 
 from acid.data_preparation.format_str import format_series_str
@@ -13,8 +17,24 @@ def map_fov_categories(
     well_column: str | None = None,
     experiment_column: str | None = None,
     treatment_column: str | None = None,
-):
+) -> object:
+    """Look up the first treatment for an experiment and well.
 
+    Args:
+        plate_layout_df: Layout containing experiment, well, and treatment columns.
+        well: Numeric well identifier to match.
+        experiment: Experiment identifier to match.
+        well_column: Well column name; defaults to ``"well"``.
+        experiment_column: Experiment column name; defaults to ``"experiment"``.
+        treatment_column: Treatment column name; defaults to ``"treatment"``.
+
+    Returns:
+        object: Treatment value from the first matching layout row.
+
+    Raises:
+        KeyError: A required layout column is missing.
+        IndexError: No layout row matches the experiment and well.
+    """
     # set defaults
     if well_column is None:
         well_column = "well"
@@ -41,9 +61,32 @@ def map_fov_categories_df(
     experiment__column: str | None = None,
     treatment__column: str | None = None,
     wellasint_column: str | None = None,
-    drop_wellasint_column: bool = True,
 ) -> pd.DataFrame:
+    """Add plate-layout treatments to field-of-view metadata.
 
+    Extract the numeric suffix of each metadata well, then match it with a
+    layout row by experiment and well. The numeric well column is retained.
+
+    Args:
+        metadata_df: Metadata containing experiment and well columns.
+        plate__layout_df: Layout containing experiment, numeric well, and
+            treatment columns.
+        well__column: Well column name in both frames; defaults to ``"well"``.
+        experiment__column: Experiment column name in both frames; defaults
+            to ``"experiment"``.
+        treatment__column: Treatment column name in the layout and output;
+            defaults to ``"treatment"``.
+        wellasint_column: Output column for numeric wells; defaults to
+            ``"int_well"``.
+
+    Returns:
+        pd.DataFrame: Copy of the metadata with numeric well and treatment
+            columns added or replaced.
+
+    Raises:
+        KeyError: A required metadata or layout column is missing.
+        IndexError: A metadata row has no matching layout row.
+    """
     # set defaults
     if well__column is None:
         well__column = "well"
@@ -84,52 +127,50 @@ def map_fov_categories_df(
 
 def map_layout_condition(
     condition_list: Sequence,
-    number_type: int | float | None = None,
+    number_type: type[int] | type[float] | None = None,
     regex: str | None = None,
     null_value: tuple = (None, None),
     return_unique: bool = True,
 ) -> tuple:
+    """Split condition labels into prefix and numeric-suffix lists.
+
+    Deprecated: Use ``split_text_and_number`` for individual condition labels.
+
+    Args:
+        condition_list: Labels to parse, each expected to end in digits.
+        number_type: ``int`` or ``float`` for suffix conversion; None leaves
+            matching suffixes as strings.
+        regex: Pattern with prefix and suffix capture groups; defaults to a
+            pattern that separates text from trailing digits.
+        null_value: Prefix and suffix pair used when a label does not match;
+            defaults to ``(None, None)``.
+        return_unique: Remove duplicates from each list independently when
+            True; the resulting order is unspecified.
+
+    Returns:
+        tuple: Prefix and suffix lists. When ``return_unique`` is False, each
+            position corresponds to the same input label.
+
+    Raises:
+        ValueError: A matched suffix cannot be converted to ``number_type``.
     """
-    Splits a string into a text prefix and a trailing numeric part.
-
-    Parameters
-    ----------
-    s : str
-        Input string expected to end with one or more digits (no separator).
-    number_type : type or None, optional
-        If None, the numeric part is returned as a string.
-        If a type is provided (e.g. int, float), the numeric part is
-        converted using that type.
-
-    number_type: int, float or None. Optional. Default None.
-        If int or float, the function will try to convert the second part of the splat string
-        in, respectively an integer or a float.
-        If None (default), non type conversion will be tried.
-
-    regex: regex str|None.
-        The regex expression to use for splitting the input string.
-
-    null_value. tuple. Optional, default (None, None).
-        The value returned if the input string can't be split using the input regex expression.
-
-
-    Returns
-    -------
-    tuple
-        (prefix, number) if the string ends with digits.
-        If no trailing number is found, (None, None) is returned.
-    """
+    warnings.warn(
+        "map_layout_condition is deprecated; use split_text_and_number for "
+        "individual condition labels instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if regex is None:
         regex = r"^(.*?)(\d+)$"
 
     prefixes = []
     suffixes = []
-    for c in condition_list:
-        pre_fix, suf_fix = split_text_and_number(
-            c, regex=regex, number_type=number_type, null_value=null_value
+    for condition in condition_list:
+        prefix, suffix = split_text_and_number(
+            condition, regex=regex, number_type=number_type, null_value=null_value
         )
-        prefixes.append(pre_fix)
-        suffixes.append(suf_fix)
+        prefixes.append(prefix)
+        suffixes.append(suffix)
 
     if return_unique:
         unique_prefixes = list(set(prefixes))
@@ -142,28 +183,26 @@ def map_layout_condition(
 def map_treatments(
     metadata_df: pd.DataFrame, plate_layout_df: pd.DataFrame, cfg: DictConfig
 ) -> pd.DataFrame:
-    """Add the treatment of each field of view from the plate layout.
+    """Add formatted plate-layout treatments to field-of-view metadata.
 
-    Treatment names in the layout are normalised with `format_series_str`
-    (e.g. `"uninfected + NITD-688"` becomes `"uninfected_NITD_688"`) and
-    matched to the metadata by experiment and well number; the metadata well
-    (e.g. `"well2"`) is matched to the numeric layout well (e.g. `2`).
+    Format layout treatments with ``format_series_str`` and match metadata
+    rows by experiment and numeric well suffix. For example, ``"well2"``
+    matches layout well ``2``.
 
     Args:
-        metadata_df (pd.DataFrame): Field-of-view metadata from the extraction
-            stage.
-        plate_layout_df (pd.DataFrame): Plate layout with experiment, well
-            number and treatment columns.
-        cfg (DictConfig): The `dataset_splitting` section. Reads
-            `metadata.dataframe_columns.treatment_column_name`,
-            `well_column_name` and `experiment_column_name`, used for both
-            dataframes.
+        metadata_df: Field-of-view metadata from the extraction stage.
+        plate_layout_df: Layout with experiment, numeric well, and treatment
+            columns.
+        cfg: Dataset-splitting settings specifying the experiment, well, and
+            treatment column names for both frames.
 
     Returns:
-        pd.DataFrame: Copy of `metadata_df` with the treatment column added.
+        pd.DataFrame: Copy of the metadata with treatment and ``"int_well"``
+            columns added or replaced.
 
     Raises:
-        IndexError: If a field of view has no matching layout row.
+        KeyError: A required metadata or layout column is missing.
+        IndexError: A metadata row has no matching layout row.
     """
     columns = cfg.metadata.dataframe_columns
     layout = plate_layout_df.copy()

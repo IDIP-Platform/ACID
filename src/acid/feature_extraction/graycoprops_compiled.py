@@ -90,7 +90,7 @@ def graycoprops(P: np.ndarray, prop: str = "contrast") -> np.ndarray:
     prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', 'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
         The property of the GLCM to compute. The default is 'contrast'.
 
-    Returns
+    Returns:
     -------
     results : 3-D ndarray
         One value for each distance and angle, plus an extra axis of
@@ -105,11 +105,11 @@ def graycoprops(P: np.ndarray, prop: str = "contrast") -> np.ndarray:
         - 'entropy' may not return one value per distance and angle; see
           the warning above.
 
-    References
+    References:
     ----------
     [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0. The GLCM Tutorial Home Page, https://prism.ucalgary.ca/handle/1880/51900. DOI: [10.11575/PRISM/33280](https://doi.org/10.11575/PRISM/33280).
 
-    Examples
+    Examples:
     --------
     Compute the contrast for GLCMs with distances [1, 2] and angles
     [0 degrees, 90 degrees]

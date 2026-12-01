@@ -27,7 +27,16 @@
 # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-"""Compute texture properties from gray-level co-occurrence matrices."""
+# Adapted from scikit-image 0.26.0, recorded in the historical environment.
+# Upstream graycoprops was identical in 0.25.0, 0.25.1, 0.25.2, and 0.26.0;
+
+"""Compute texture properties from gray-level co-occurrence matrices.
+
+!!! note "Source and adaptation"
+    Adapted from scikit-image's `graycoprops` for Numba compilation.
+    The historical development environment used scikit-image 0.26.0.
+    See the [upstream implementation](https://github.com/scikit-image/scikit-image/blob/v0.26.0/src/skimage/feature/texture.py#L170).
+"""
 
 import numba
 import numpy as np
@@ -35,30 +44,40 @@ import numpy as np
 
 @numba.njit(cache=True)
 def graycoprops(P: np.ndarray, prop: str = "contrast") -> np.ndarray:
-    """Calculate texture properties of a GLCM.
+    r"""Calculate texture properties of a GLCM.
 
     Compute a feature of a gray level co-occurrence matrix to serve as
     a compact summary of the matrix. The properties are computed as
     follows:
 
-    - 'contrast': :math:`\\sum_{i,j=0}^{levels-1} P_{i,j}(i-j)^2`
-    - 'dissimilarity': :math:`\\sum_{i,j=0}^{levels-1}P_{i,j}|i-j|`
-    - 'homogeneity': :math:`\\sum_{i,j=0}^{levels-1}\\frac{P_{i,j}}{1+(i-j)^2}`
-    - 'ASM': :math:`\\sum_{i,j=0}^{levels-1} P_{i,j}^2`
-    - 'energy': :math:`\\sqrt{ASM}`
+    - 'contrast': $\sum_{i,j=0}^{levels-1} P_{i,j}(i-j)^2$
+    - 'dissimilarity': $\sum_{i,j=0}^{levels-1}P_{i,j}|i-j|$
+    - 'homogeneity': $\sum_{i,j=0}^{levels-1}\frac{P_{i,j}}{1+(i-j)^2}$
+    - 'ASM': $\sum_{i,j=0}^{levels-1} P_{i,j}^2$
+    - 'energy': $\sqrt{ASM}$
     - 'correlation':
-        .. math:: \\sum_{i,j=0}^{levels-1} P_{i,j}\\left[\\frac{(i-\\mu_i) \\
-                  (j-\\mu_j)}{\\sqrt{(\\sigma_i^2)(\\sigma_j^2)}}\\right]
-    - 'mean': :math:`\\sum_{i=0}^{levels-1} i*P_{i}`
-    - 'variance': :math:`\\sum_{i=0}^{levels-1} P_{i}*(i-mean)^2`
-    - 'std': :math:`\\sqrt{variance}`
-    - 'entropy': :math:`\\sum_{i,j=0}^{levels-1} -P_{i,j}*log(P_{i,j})`
 
-    Each GLCM is normalized to have a sum of 1 before the computation of
-    texture properties.
+        $$
+        \sum_{i,j=0}^{levels-1} P_{i,j}
+        \left[\frac{(i-\mu_i)(j-\mu_j)}
+        {\sqrt{(\sigma_i^2)(\sigma_j^2)}}\right]
+        $$
 
-    .. versionchanged:: 0.19
-           `greycoprops` was renamed to `graycoprops` in 0.19.
+    - 'mean': $\sum_{i=0}^{levels-1} i*P_{i}$
+    - 'variance': $\sum_{i=0}^{levels-1} P_{i}*(i-mean)^2$
+    - 'std': $\sqrt{variance}$
+    - 'entropy': $\sum_{i,j=0}^{levels-1} -P_{i,j}*log(P_{i,j})$
+
+    The function normalizes each GLCM so its values sum to 1, but some
+    properties need special care.
+
+    !!! warning "Implementation limitations"
+        **Mean, variance, and standard deviation:** set `normed=True` when calling `graycomatrix`. Otherwise, this function can calculate these measurements incorrectly.
+
+        **Entropy:** this calculation is broken for some inputs. It can produce incorrect results or raise an error. Avoid using it.
+
+    !!! warning "Changed in scikit-image version 0.19"
+        `greycoprops` was renamed to `graycoprops` in 0.19.
 
     Parameters
     ----------
@@ -68,41 +87,50 @@ def graycoprops(P: np.ndarray, prop: str = "contrast") -> np.ndarray:
         `P[i,j,d,theta]` is the number of times that gray-level j
         occurs at a distance d and at an angle theta from
         gray-level i.
-    prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', \
-            'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
+    prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', 'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
         The property of the GLCM to compute. The default is 'contrast'.
 
     Returns
     -------
-    results : 2-D ndarray
-        2-dimensional array. `results[d, a]` is the property 'prop' for
-        the d'th distance and the a'th angle.
+    results : 3-D ndarray
+        One value for each distance and angle, plus an extra axis of
+        length 1. The position of this axis depends on the property.
+        Below, D is the number of distances and A is the number of angles.
+
+        - For 'contrast', 'dissimilarity', 'homogeneity', 'ASM', 'energy',
+          and 'correlation', the shape is `(1, D, A)`. Use
+          `results[0, d, a]` for distance index `d` and angle index `a`.
+        - For 'mean', 'variance', and 'std', the shape is `(D, A, 1)`.
+          Use `results[d, a, 0]` for distance index `d` and angle index `a`.
+        - 'entropy' may not return one value per distance and angle; see
+          the warning above.
 
     References
     ----------
-    .. [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0.
-           The GLCM Tutorial Home Page,
-           https://prism.ucalgary.ca/handle/1880/51900
-           DOI:`10.11575/PRISM/33280`
+    [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0. The GLCM Tutorial Home Page, https://prism.ucalgary.ca/handle/1880/51900. DOI: [10.11575/PRISM/33280](https://doi.org/10.11575/PRISM/33280).
 
     Examples
     --------
     Compute the contrast for GLCMs with distances [1, 2] and angles
     [0 degrees, 90 degrees]
 
+    >>> import numpy as np
+    >>> from skimage.feature import graycomatrix
+    >>> from acid.feature_extraction.graycoprops_compiled import graycoprops
     >>> image = np.array([[0, 0, 1, 1],
     ...                   [0, 0, 1, 1],
     ...                   [0, 2, 2, 2],
     ...                   [2, 2, 3, 3]], dtype=np.uint8)
-    >>> g = graycomatrix(image, [1, 2], [0, np.pi/2], levels=4,
-    ...                  normed=True, symmetric=True)
-    >>> contrast = graycoprops(g, 'contrast')
-    >>> contrast
-    array([[0.58333333, 1.        ],
-           [1.25      , 2.75      ]])
+    >>> glcm = graycomatrix(
+    ...     image, distances=[1, 2], angles=[0, np.pi / 2],
+    ...     levels=4, normed=True, symmetric=True,
+    ... )
+    >>> graycoprops(glcm, prop="contrast")
+    array([[[0.58333333, 1.        ],
+            [1.25      , 2.75      ]]])
 
     """
-
+    # Commented-out code is preserved from the initial Numba adaptation (662b7c4).
     num_level, num_level2, num_dist, num_angle = np.int64(P.shape)
     if num_level != num_level2:
         raise ValueError("num_level and num_level2 must be equal.")

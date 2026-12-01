@@ -67,6 +67,18 @@ html {
   max-width: 75ch;
 }
 
+/* Keep admonitions and reference boxes compact, with text wrapping inside. */
+.md-typeset .admonition,
+.md-typeset details.references {
+  width: fit-content;
+  max-width: min(100%, 75ch);
+}
+
+.md-typeset .admonition p,
+.md-typeset details.references p {
+  max-width: none;
+}
+
 /* Code keeps a stable size regardless of nested tables or API containers. */
 .md-typeset :is(code, kbd, pre),
 .md-typeset .highlighttable {
@@ -78,6 +90,11 @@ html {
 .md-typeset pre > code {
   font-size: var(--docs-font-code);
   line-height: 1.6;
+}
+
+/* Match inline code to the smaller text inside admonitions. */
+.md-typeset .admonition :not(pre) > code {
+  font-size: 0.9375em;
 }
 
 .md-typeset :is(.highlight, .doc-signature) {
@@ -414,4 +431,10 @@ html {
 
 .md-typeset .api-contract table td p {
   margin: 0;
+}
+
+/* Copy executable Python from doctests while keeping prompts and output visible. */
+.language-pycon code[data-md-copying] .gp,
+.language-pycon code[data-md-copying] .go {
+  display: none;
 }

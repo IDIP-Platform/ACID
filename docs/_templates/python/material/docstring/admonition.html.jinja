@@ -1,0 +1,9 @@
+{# Keep deprecation guidance visible; retain the default for other notices. #}
+{% if section.value.kind == "warning" and section.title == "Deprecated" %}
+  <div class="admonition warning">
+    <p class="admonition-title">{{ section.title|convert_markdown(heading_level, html_id, strip_paragraph=True, autoref_hook=autoref_hook) }}</p>
+    {{ section.value.contents|convert_markdown(heading_level, html_id, autoref_hook=autoref_hook) }}
+  </div>
+{% else %}
+  {% include "_base/docstring/admonition.html.jinja" %}
+{% endif %}

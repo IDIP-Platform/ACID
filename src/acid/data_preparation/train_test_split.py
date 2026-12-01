@@ -16,8 +16,12 @@ def add_train_test_split_clm(
 ) -> pd.DataFrame:
     """Add a column identifying each row's train or test assignment.
 
-    The combined rows are sorted by index. A unique, ascending input index and
-    concat options that retain index labels are needed to preserve row order.
+    Rows are recombined and sorted by index. Use a unique, ascending input
+    index and concat options that retain index labels to preserve row order.
+    An assertion fails if the final index differs from the input index.
+
+    Related rows are not grouped. Split sizes depend on row count and rounding;
+    a fixed integer seed reproduces assignments for the same input row order.
 
     Args:
         df: DataFrame whose rows are assigned to train or test.
@@ -25,16 +29,30 @@ def add_train_test_split_clm(
         is_train_column: Output column name; defaults to ``"is_train"``.
         train_val: Value assigned to training rows.
         test_val: Value assigned to test rows.
-        train_test_split_kwargs: Additional scikit-learn split arguments;
-            defaults to ``{"random_state": 42}``. Must not include ``test_size``.
-        concat_kwargs: Additional arguments passed to ``pandas.concat``.
+        train_test_split_kwargs: Extra scikit-learn split options. None uses
+            ``{"random_state": 42}``; an explicit dictionary replaces that
+            default. Must not contain ``test_size``.
+        concat_kwargs: Options passed to ``pandas.concat``; None uses no
+            extra options.
 
     Returns:
-        pd.DataFrame: Copy of the input with a split column, sorted by index.
+        Copy of the input with a split column, sorted by index.
 
     Raises:
+        ValueError: The split size is invalid, the input has insufficient
+            rows, or scikit-learn split options are incompatible.
         AssertionError: The split column already exists, ``test_size`` is
             duplicated, or the combined index differs from the input index.
+
+    Examples:
+        Split four rows equally while retaining their index order:
+
+        >>> metadata = pd.DataFrame({"fov": ["a", "b", "c", "d"]})
+        >>> labeled = add_train_test_split_clm(metadata, test_size=0.5)
+        >>> labeled["is_train"].value_counts().sort_index().to_dict()
+        {0: 2, 1: 2}
+        >>> labeled.index.tolist()
+        [0, 1, 2, 3]
     """
     if is_train_column is None:
         is_train_column = "is_train"
@@ -85,22 +103,54 @@ def split_dataset_train_test(
 ) -> pd.DataFrame:
     """Add a reproducible train/test split column to metadata.
 
-    Assign each metadata row to train or test using the configured random seed.
-    Only row-level splitting is supported.
+    Split metadata rows without grouping wells or balancing treatment classes.
+    Fields of view from the same well may enter different splits. Split sizes
+    depend on row count and rounding; a fixed integer seed reproduces
+    assignments for the same input row order.
+
+    Rows are recombined and sorted by index. Use a unique, ascending input
+    index and concat options that retain index labels to preserve row order.
+    An assertion fails if the final index differs from the input index.
 
     Args:
         metadata_df: Metadata with one row per field of view.
-        cfg: Dataset-splitting settings for the split unit, test fraction,
-            random seed, concat options, output column, and train/test labels.
+        cfg: Dataset-splitting section (`config.dataset_splitting`), containing:
+
+            - `processing.split_unit`: Must be `"metadata_row"`.
+            - `processing.test_fraction`: Test fraction strictly between
+              zero and one.
+            - `processing.random_state`: Seed for reproducible assignments.
+            - `processing.concat_kwargs`: Options passed to `pandas.concat`.
+            - `dataset_split.column`: Name of the new split column.
+            - `dataset_split.labels.train` and `dataset_split.labels.test`:
+              Distinct labels assigned to the two splits.
 
     Returns:
-        pd.DataFrame: Metadata with the split column added.
+        Copy of the metadata with the split column added, sorted by index.
 
     Raises:
         ValueError: The split unit is not ``"metadata_row"``, the test fraction
-            is outside ``(0, 1)``, or the train and test labels are equal.
+            is outside ``(0, 1)``, the train and test labels are equal, or the
+            input has insufficient rows for the split.
         AssertionError: The split column already exists or the combined index
             differs from the input index.
+
+    Examples:
+        Configure equal train/test splits with numeric labels:
+
+        >>> cfg = DictConfig({
+        ...     "processing": {
+        ...         "split_unit": "metadata_row", "test_fraction": 0.5,
+        ...         "random_state": 42, "concat_kwargs": {},
+        ...     },
+        ...     "dataset_split": {
+        ...         "column": "split", "labels": {"train": 1, "test": 0},
+        ...     },
+        ... })
+        >>> metadata = pd.DataFrame({"fov": ["a", "b", "c", "d"]})
+        >>> labeled = split_dataset_train_test(metadata, cfg)
+        >>> labeled["split"].value_counts().sort_index().to_dict()
+        {0: 2, 1: 2}
     """
     if cfg.processing.split_unit != "metadata_row":
         raise ValueError("Only metadata_row splitting is implemented")

@@ -36,14 +36,14 @@ def format_series_str(
 ) -> pd.Series:
     """Replace selected text in a string Series without changing letter case.
 
-    By default, replace each symbol in the built-in list with "_" and remove
-    ordinary spaces. The symbol list includes punctuation and "°", "§", and
-    "ß"; it does not include every nonletter character. Tabs and newlines are
-    unchanged by default.
+    By default, replace the built-in symbols with "_" and remove ordinary
+    spaces. The symbol list includes punctuation and "°", "§", and "ß"; it
+    does not cover every nonletter character. Tabs, newlines, and letter case
+    are preserved by default.
 
-    Apply literal replacements in list order: symbols first, then spaces.
-    Replacement text can therefore be changed by later replacements. The
-    input Series is unchanged.
+    Replacements are literal and run in list order, symbols before spaces.
+    Later replacements may change text inserted by earlier ones. The input
+    Series is unchanged.
 
     Args:
         input_series: Series of strings to format.

@@ -19,7 +19,10 @@ def split_dataset(dataframe: pd.DataFrame, config: DictConfig) -> pd.DataFrame:
     Warning: Deprecated
         The packaged configuration does not support this helper.
 
-    Assign labels per row, preserving the input and row order.
+    Split metadata rows without grouping wells or balancing treatment classes.
+    Fields of view from the same well may enter different splits. Requested
+    fractions are subject to row-count rounding; a fixed integer seed
+    reproduces assignments for the same input row order.
 
     Args:
         dataframe: Metadata rows to split.
@@ -35,17 +38,38 @@ def split_dataset(dataframe: pd.DataFrame, config: DictConfig) -> pd.DataFrame:
               `train`, `validation`, and `test`.
 
     Returns:
-        Metadata copy with the configured split column added.
+        Metadata copy with the configured split column added, preserving the
+            index and row order.
 
     Raises:
-        ValueError: Any of the following conditions occurs:
+        ValueError: The split cannot be assigned:
 
-            - The split unit is not `"metadata_row"`.
-            - Fractions are nonfinite, negative, or do not sum to one.
-            - Split labels are not distinct.
+            - The split unit or fractions are invalid, or labels are not distinct.
             - The output column already exists.
-            - Metadata is empty.
-            - Too few rows remain for a requested split.
+            - Metadata is empty or too small for a requested split.
+
+    Examples:
+        Supply explicit three-way settings when maintaining legacy code:
+
+        >>> config = DictConfig({
+        ...     "processing": {
+        ...         "split_unit": "metadata_row", "train_fraction": 0.5,
+        ...         "validation_fraction": 0.25, "test_fraction": 0.25,
+        ...         "random_state": 42,
+        ...     },
+        ...     "dataset_split": {
+        ...         "column": "split",
+        ...         "labels": {
+        ...             "train": "train", "validation": "validation", "test": "test",
+        ...         },
+        ...     },
+        ... })
+        >>> metadata = pd.DataFrame({"fov": range(8)})
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", DeprecationWarning)
+        ...     labeled = split_dataset(metadata, config)
+        >>> labeled["split"].value_counts().sort_index().to_dict()
+        {'test': 2, 'train': 4, 'validation': 2}
     """
     warnings.warn(
         "split_dataset is deprecated: the packaged configuration does not support "

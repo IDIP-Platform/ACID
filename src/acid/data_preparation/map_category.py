@@ -29,11 +29,20 @@ def map_fov_categories(
         treatment_column: Treatment column name; defaults to ``"treatment"``.
 
     Returns:
-        object: Treatment value from the first matching layout row.
+        Treatment value from the first matching layout row.
 
     Raises:
         KeyError: A required layout column is missing.
         IndexError: No layout row matches the experiment and well.
+
+    Examples:
+        Look up a treatment using numeric wells from the layout:
+
+        >>> layout = pd.DataFrame({
+        ...     "experiment": ["A"], "well": [1], "treatment": ["control"]
+        ... })
+        >>> str(map_fov_categories(layout, well=1, experiment="A"))
+        'control'
     """
     # set defaults
     if well_column is None:
@@ -64,11 +73,13 @@ def map_fov_categories_df(
 ) -> pd.DataFrame:
     """Add plate-layout treatments to field-of-view metadata.
 
-    Extract the numeric suffix of each metadata well, then match it with a
-    layout row by experiment and well. The numeric well column is retained.
+    Match each metadata row to the first layout row with the same experiment
+    and numeric well. For example, "well01" matches layout well 1. Treatment
+    values are copied unchanged; the numeric well column is retained.
 
     Args:
-        metadata_df: Metadata containing experiment and well columns.
+        metadata_df: Metadata with experiment identifiers and string well
+            names ending in digits.
         plate__layout_df: Layout containing experiment, numeric well, and
             treatment columns.
         well__column: Well column name in both frames; defaults to ``"well"``.
@@ -80,12 +91,23 @@ def map_fov_categories_df(
             ``"int_well"``.
 
     Returns:
-        pd.DataFrame: Copy of the metadata with numeric well and treatment
-            columns added or replaced.
+        Copy of the metadata with numeric well and treatment columns added
+            or replaced, preserving its index and row order.
 
     Raises:
         KeyError: A required metadata or layout column is missing.
         IndexError: A metadata row has no matching layout row.
+
+    Examples:
+        Match a metadata well's numeric suffix to a layout well:
+
+        >>> metadata = pd.DataFrame({"experiment": ["A"], "well": ["well1"]})
+        >>> layout = pd.DataFrame({
+        ...     "experiment": ["A"], "well": [1], "treatment": ["control"]
+        ... })
+        >>> mapped = map_fov_categories_df(metadata, layout)
+        >>> mapped[["int_well", "treatment"]].to_dict("list")
+        {'int_well': [1], 'treatment': ['control']}
     """
     # set defaults
     if well__column is None:
@@ -134,7 +156,11 @@ def map_layout_condition(
 ) -> tuple:
     """Split condition labels into prefix and numeric-suffix lists.
 
-    Deprecated: Use ``split_text_and_number`` for individual condition labels.
+    Warning: Deprecated
+        Use ``split_text_and_number`` for individual condition labels.
+
+    By default, deduplicate prefixes and suffixes independently, losing their
+    pairing. Set ``return_unique=False`` to retain one pair per input label.
 
     Args:
         condition_list: Labels to parse, each expected to end in digits.
@@ -144,15 +170,26 @@ def map_layout_condition(
             pattern that separates text from trailing digits.
         null_value: Prefix and suffix pair used when a label does not match;
             defaults to ``(None, None)``.
-        return_unique: Remove duplicates from each list independently when
-            True; the resulting order is unspecified.
+        return_unique: Deduplicate each output list independently; defaults
+            to True. Use False to retain input order and pairing.
 
     Returns:
-        tuple: Prefix and suffix lists. When ``return_unique`` is False, each
-            position corresponds to the same input label.
+        Two lists: prefixes and suffixes. With ``return_unique=True``, order
+            is unspecified and matching positions need not form an original pair.
 
     Raises:
         ValueError: A matched suffix cannot be converted to ``number_type``.
+
+    Examples:
+        Preserve label order and convert suffixes to integers in legacy code:
+
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", DeprecationWarning)
+        ...     prefixes, suffixes = map_layout_condition(
+        ...         ["drug2", "control1"], number_type=int, return_unique=False
+        ...     )
+        >>> prefixes, suffixes
+        (['drug', 'control'], [2, 1])
     """
     warnings.warn(
         "map_layout_condition is deprecated; use split_text_and_number for "
@@ -185,24 +222,47 @@ def map_treatments(
 ) -> pd.DataFrame:
     """Add formatted plate-layout treatments to field-of-view metadata.
 
-    Format layout treatments with ``format_series_str`` and match metadata
-    rows by experiment and numeric well suffix. For example, ``"well2"``
-    matches layout well ``2``.
+    Use the defaults of ``format_series_str`` to replace selected symbols with
+    underscores and remove ordinary spaces, preserving letter case. Match
+    metadata rows by experiment and numeric well suffix: "well01" matches
+    layout well 1. If several layout rows match, use the first.
 
     Args:
-        metadata_df: Field-of-view metadata from the extraction stage.
+        metadata_df: One row per field of view, with experiment identifiers
+            and string well names ending in digits.
         plate_layout_df: Layout with experiment, numeric well, and treatment
             columns.
-        cfg: Dataset-splitting settings specifying the experiment, well, and
-            treatment column names for both frames.
+        cfg: Dataset-splitting section (`config.dataset_splitting`), with
+            these keys under `metadata.dataframe_columns`:
+
+            - `experiment_column_name`: Experiment column in both frames.
+            - `well_column_name`: Well column in both frames; metadata uses
+              string well names ending in digits and the layout uses numbers.
+            - `treatment_column_name`: Treatment column in the layout and
+              output metadata.
 
     Returns:
-        pd.DataFrame: Copy of the metadata with treatment and ``"int_well"``
-            columns added or replaced.
+        Copy of the metadata with treatment and ``"int_well"`` columns added
+            or replaced, preserving its index and row order.
 
     Raises:
         KeyError: A required metadata or layout column is missing.
         IndexError: A metadata row has no matching layout row.
+
+    Examples:
+        Format a layout treatment before assigning it to metadata:
+
+        >>> cfg = DictConfig({"metadata": {"dataframe_columns": {
+        ...     "experiment_column_name": "experiment",
+        ...     "well_column_name": "well",
+        ...     "treatment_column_name": "treatment",
+        ... }}})
+        >>> metadata = pd.DataFrame({"experiment": ["A"], "well": ["well1"]})
+        >>> layout = pd.DataFrame({
+        ...     "experiment": ["A"], "well": [1], "treatment": ["Drug A+B"]
+        ... })
+        >>> map_treatments(metadata, layout, cfg)["treatment"].tolist()
+        ['DrugA_B']
     """
     columns = cfg.metadata.dataframe_columns
     layout = plate_layout_df.copy()

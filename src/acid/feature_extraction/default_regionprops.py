@@ -1,5 +1,17 @@
-# TODO: The name is not clear
-def default_regionpros_props():
+"""List standard region properties used for object measurements."""
+
+
+def default_regionpros_props() -> list[str]:
+    """Return standard property names for scikit-image regionprops.
+
+    Returns:
+        A new list of geometry and intensity property names, including
+            "label" for joining measurements by object identity.
+
+    Examples:
+        >>> default_regionpros_props()[:3]
+        ['label', 'area', 'area_bbox']
+    """
     props = [
         "label",
         "area",

@@ -27,9 +27,6 @@
 # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-# Adapted from scikit-image 0.26.0, recorded in the historical environment.
-# Upstream graycoprops was identical in 0.25.0, 0.25.1, 0.25.2, and 0.26.0;
-
 """Compute texture properties from gray-level co-occurrence matrices.
 
 !!! note "Source and adaptation"

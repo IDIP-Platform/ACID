@@ -1,23 +1,92 @@
+"""Format string Series by replacing symbols and spaces."""
+
 import pandas as pd
+
+
+def _replace_literals(
+    series: pd.Series,
+    patterns: list[str],
+    replacement: str,
+) -> pd.Series:
+    """Return a Series with literal replacements applied in order.
+
+    Args:
+        series: String values to transform.
+        patterns: Literal strings to replace, in order.
+        replacement: Text to substitute for each match.
+
+    Returns:
+        The transformed Series, or the input if patterns is empty.
+
+    Examples:
+        >>> _replace_literals(pd.Series(["A.B", "AxB"]), ["."], "_").tolist()
+        ['A_B', 'AxB']
+    """
+    for pattern in patterns:
+        series = series.str.replace(pattern, replacement, regex=False)
+    return series
 
 
 def format_series_str(
     input_series: pd.Series,
-    symb_ols: list | None = None,
-    spa_ces: list | None = None,
+    symb_ols: list[str] | None = None,
+    spa_ces: list[str] | None = None,
     symb_ol_replace: str | None = None,
     spa_ce_replace: str | None = None,
 ) -> pd.Series:
-    """
-    Formats a pandas series of strings by:
-    - substituting all symbols in symb_ols with symb_ol_replace (default '_')
-    - substituting all spaces in spa_ces with spa_ce_replace (default '', which leads dropping the spaces)
-    - making all caracters lowercase.
+    """Replace selected text in a string Series without changing letter case.
 
-    Returns the formatted series (as a copy).
-    """
+    By default, replace each symbol in the built-in list with "_" and remove
+    ordinary spaces. The symbol list includes punctuation and "°", "§", and
+    "ß"; it does not include every nonletter character. Tabs and newlines are
+    unchanged by default.
 
-    # set default symbols and spaces
+    Apply literal replacements in list order: symbols first, then spaces.
+    Replacement text can therefore be changed by later replacements. The
+    input Series is unchanged.
+
+    Args:
+        input_series: Series of strings to format.
+        symb_ols: Literal strings to replace in the first pass. None uses the
+            built-in symbol list; an empty list disables this pass.
+        spa_ces: Literal strings to replace in the second pass. None uses
+            [" ", "  ", "   "]; an empty list disables this pass.
+        symb_ol_replace: Replacement for every entry in symb_ols. None uses
+            "_"; an empty string removes matches.
+        spa_ce_replace: Replacement for every entry in spa_ces. None uses an
+            empty string, removing matches.
+
+    Returns:
+        A Series with replacements applied, preserving the index and name.
+
+    Examples:
+        Replace symbols and remove spaces with the default settings:
+
+        >>> treatments = pd.Series(["Drug A+B", "NITD-688"])
+        >>> format_series_str(treatments).tolist()
+        ['DrugA_B', 'NITD_688']
+
+        Customize both passes. Symbols outside the supplied list stay intact:
+
+        >>> format_series_str(
+        ...     pd.Series(["Drug A+B", "NITD-688"]),
+        ...     symb_ols=["+"],
+        ...     spa_ces=[" "],
+        ...     symb_ol_replace="_plus_",
+        ...     spa_ce_replace="_",
+        ... ).tolist()
+        ['Drug_A_plus_B', 'NITD-688']
+
+        Remove selected symbols while keeping spaces and letter case:
+
+        >>> format_series_str(
+        ...     pd.Series(["Drug A+B", "NITD-688"]),
+        ...     symb_ols=["+", "-"],
+        ...     spa_ces=[],
+        ...     symb_ol_replace="",
+        ... ).tolist()
+        ['Drug AB', 'NITD688']
+    """
     if symb_ols is None:
         symb_ols = [
             "~",
@@ -60,18 +129,7 @@ def format_series_str(
     if spa_ce_replace is None:
         spa_ce_replace = ""
 
-    # copy the input series
-    input_series_copy = input_series.copy()
+    formatted_series = _replace_literals(input_series.copy(), symb_ols, symb_ol_replace)
+    formatted_series = _replace_literals(formatted_series, spa_ces, spa_ce_replace)
 
-    # replace all symbols in symb_ols with what indicatd in symb_ol_replace
-    for symb_ol in symb_ols:
-        input_series_copy = input_series_copy.str.replace(symb_ol, symb_ol_replace)
-
-    # replace all spaces in spa_ces with what indicated in spa_ce_replace
-    for spa_ce in spa_ces:
-        input_series_copy = input_series_copy.str.replace(spa_ce, spa_ce_replace)
-
-    # tranform all characters to lowercase
-    input_series_copy.str.lower()
-
-    return input_series_copy
+    return formatted_series

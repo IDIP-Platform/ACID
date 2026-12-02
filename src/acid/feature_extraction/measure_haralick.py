@@ -120,22 +120,31 @@ def name_column(
 ) -> str:
     """Build a measurement column name from optional name components.
 
-    Args:
-        measurement: Base measurement name.
-        prefix: Text to place before the measurement when a suffix is also given.
-        suffix: Text to place after the measurement.
-        prefix_sep: Separator between the prefix and measurement. Defaults to "_".
-        suffix_sep: Separator between the measurement and suffix. Defaults to "_".
+    Parameters
+    ----------
+    measurement : str
+        Base measurement name.
+    prefix : str or None, optional
+        Text to place before the measurement when a suffix is also given.
+    suffix : str or None, optional
+        Text to place after the measurement.
+    prefix_sep : str or None, optional
+        Separator between the prefix and measurement. Defaults to "_".
+    suffix_sep : str or None, optional
+        Separator between the measurement and suffix. Defaults to "_".
 
-    Returns:
+    Returns
+    -------
+    new_col : str
         The assembled column name. Without a suffix, the current implementation
         returns ``measurement`` unchanged, even if a prefix is provided.
 
-    Examples:
-        >>> name_column("contrast", suffix="0")
-        'contrast_0'
-        >>> name_column("contrast", prefix="cell", suffix="0")
-        'cell_contrast_0'
+    Examples
+    --------
+    >>> name_column("contrast", suffix="0")
+    'contrast_0'
+    >>> name_column("contrast", prefix="cell", suffix="0")
+    'cell_contrast_0'
     """
     if prefix_sep is None:
         prefix_sep = "_"

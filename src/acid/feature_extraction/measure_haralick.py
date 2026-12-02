@@ -1403,9 +1403,65 @@ def parallel_glcm_feature_map(
 
 
 def haralick_compute_feature_count(kwargs, n_channels):
-    """Helper to get the number of feature functions computed by glcm_feature_map_ch,
-    glcm_feature_map and parallel_glcm_feature_map.
-    This is only used in combination with dask.map_overlap.
+    """Get the number of feature functions computed by Haralick map helpers.
+
+    Count features for glcm_feature_map_ch, glcm_feature_map, and
+    parallel_glcm_feature_map. Use the result in combination with
+    dask.map_overlap.
+
+    Parameters
+    ----------
+    kwargs : dict
+        Contains arguments for a Haralick feature-map function. The keys props,
+        distances, and angles default to ['contrast'], [1], and [0]
+        when absent or None. Scalar strings and numbers are treated as
+        one-element lists. If channel_axis is absent or None, the
+        helper treats the image as single-channel; otherwise,
+        stack_channels defaults to True.
+    n_channels : int
+        Specifies the number of image channels. Used only when channel_axis is not
+        None and stack_channels is False.
+
+    Returns
+    -------
+    feature_count : int
+        Counts properties times distances times angles per channel.
+        When channels are flattened, this count is multiplied by
+        n_channels.
+    channels_separate : bool or None
+        Indicates channel layout: None when channel_axis is absent or None;
+        True when channels stay separate; False when their features are
+        flattened.
+
+    Raises
+    ------
+    TypeError
+        Occurs if a non-scalar props, distances, or angles value is not
+        iterable, or if the feature count cannot be multiplied by
+        n_channels when channels are flattened.
+
+    Notes
+    -----
+    Checks whether channel_axis is None but does not validate that it
+    identifies a channel axis. Does not inspect
+    an image or calculate any feature maps.
+
+    Examples
+    --------
+    >>> haralick_compute_feature_count({}, n_channels=2)
+    (1, None)
+    >>> options = {
+    ...     "props": ["contrast", "energy"],
+    ...     "distances": [1, 2],
+    ...     "angles": [0],
+    ...     "channel_axis": -1,
+    ... }
+    >>> haralick_compute_feature_count(options, n_channels=2)
+    (4, True)
+    >>> haralick_compute_feature_count(
+    ...     {**options, "stack_channels": False}, n_channels=2
+    ... )
+    (8, False)
     """
     props = _normalize_to_list(kwargs.get("props"), ["contrast"])
     distances = _normalize_to_list(kwargs.get("distances"), [1])

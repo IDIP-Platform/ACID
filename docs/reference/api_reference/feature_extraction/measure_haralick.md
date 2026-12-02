@@ -22,6 +22,7 @@
 
 ::: acid.feature_extraction.measure_haralick.haralick_compute_feature_count
     options:
+      docstring_style: numpy
       heading_level: 2
 
 ::: acid.feature_extraction.measure_haralick.haralick_prop_ch_map

@@ -992,17 +992,102 @@ def glcm_object(
     zeros_kwargs: dict | None = None,
     glcm_concat_kwargs: dict | None = None,
 ) -> tuple:
-    """Wrapper for Dask: computes feature map for a region/segmented object in a given channel.
+    """Compute a feature map for a segmented object in a given channel.
 
-    See glcm_feature_map for details.
+    Wrapper for Dask: select one channel from the region's cropped
+    intensity image, use the region image as its mask, and compute a
+    local Haralick feature map. See
+    [glcm_feature_map][acid.feature_extraction.measure_haralick.glcm_feature_map]
+    for details.
 
-    IMPORTANT NOTES:
-    - the channel axis is expected in position -1.
-    - a channel axis is always expected. If a region has a single channel, there should anyway be a channel axis, in
-    position -1, of size 1.
-    - by default, None is passed to graycomtx_kwargs. As a consequence, the
-    image/object is rescaled to 8 intensity levels (0-7) before calculating the GLCM.
-    Ref to the documentation of glcm_feature_map_ch for more details.
+    Parameters
+    ----------
+    region : RegionProperties
+        Segmented object returned by skimage.measure.regionprops with an
+        intensity image. The intensity image must have its channel axis in
+        position -1, and the region image must be a two-dimensional mask.
+    channel_index : int, optional
+        Index of the channel to select from the last axis of the region's
+        intensity image. Default: -1, the last channel.
+    props : str, sequence of str, or None, optional
+        Haralick properties to measure; passed to glcm_feature_map.
+        Default: 'contrast'.
+    distances : int, float, tuple, list, sequence, or None, optional
+        Pixel distances for the GLCM; passed to glcm_feature_map.
+        Default: [1].
+    angles : int, float, tuple, list, sequence, or None, optional
+        Angles in radians for the GLCM; passed to glcm_feature_map.
+        Default: [0].
+    window_shape : int or tuple, optional
+        Window size for the selected two-dimensional channel; passed to
+        glcm_feature_map. Default: 11.
+    graycomtx_kwargs : dict or None, optional
+        Additional graycomatrix arguments; passed to glcm_feature_map.
+        Default: None. Supplying 'levels' skips the default rescaling.
+    pad_kwargs : dict or None, optional
+        Additional np.pad arguments; passed to glcm_feature_map.
+        Default: None.
+    windows_kwargs : dict or None, optional
+        Additional view_as_windows arguments; passed to glcm_feature_map.
+        Default: None.
+    zeros_kwargs : dict or None, optional
+        Additional np.zeros arguments for the local feature map; passed to
+        glcm_feature_map. Default: None.
+    glcm_concat_kwargs : dict or None, optional
+        Additional np.concatenate arguments for combining properties;
+        passed to glcm_feature_map. Default: None.
+
+    Returns
+    -------
+    label : int
+        The region's label.
+    bbox : tuple of int
+        The region's bounding box as (min_row, min_col, max_row, max_col).
+    channel_index : int
+        The selected channel index, as passed to this function.
+    fmap_local : numpy.ndarray
+        Haralick feature map for the selected channel within the region's
+        bounding box. Its shape is (height, width, F), where F is the
+        number of requested properties times distances times angles.
+        Pixels outside the region mask are zero.
+
+    Raises
+    ------
+    IndexError
+        If channel_index is outside the region's channel axis.
+    AssertionError
+        If glcm_feature_map rejects reserved forwarded arguments.
+    ValueError
+        If a requested property or GLCM window is invalid, as raised by
+        glcm_feature_map.
+
+    Notes
+    -----
+    The channel axis is expected in position -1. A channel axis is
+    always expected: if a region has a single channel, it still needs
+    an axis of size 1 in position -1.
+
+    By default, None is passed to graycomtx_kwargs. As a consequence,
+    the cropped channel image is rescaled to 8 intensity levels (0-7)
+    before calculating the GLCM. Refer to the documentation of
+    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    for more details.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from skimage.measure import regionprops
+    >>> image = np.zeros((3, 3, 1), dtype=np.uint8)
+    >>> image[1, :, 0] = 1
+    >>> region = regionprops(
+    ...     np.ones((3, 3), dtype=np.uint8), intensity_image=image
+    ... )[0]
+    >>> label, bbox, channel_index, fmap_local = glcm_object(
+    ...     region, channel_index=0, window_shape=3,
+    ...     graycomtx_kwargs={"levels": 2, "symmetric": True, "normed": True},
+    ... )
+    >>> label, bbox, channel_index, fmap_local.shape
+    (1, (0, 0, 3, 3), 0, (3, 3, 1))
     """
     # Get the region/object bounding box for the intensity image
     # (aka - the image for which haralick feature map has to be computed cropped to contain the region/object)
@@ -1047,151 +1132,168 @@ def parallel_glcm_feature_map(
     zeros_kwargs: dict | None = None,
     glcm_concat_kwargs: dict | None = None,
 ) -> np.ndarray:
-    """Compute a Haralick feature map for all the label objects in a label_image. If the input image has multiple channels,
-    the feature maps can be computed per each channel independently by passing the axis to channel_axis.
+    """Compute a Haralick feature map for all labeled objects.
 
-    ===
-    === IMPORTANT NOTE ===
-    The function takes advantage of Dask to parallelize the computation of feature maps per each object and (eventually) per
-    each channel.
-    ===
+    If the input image has multiple channels, the feature maps are
+    computed for each channel independently. The function uses Dask to
+    process each object and channel as a separate task.
 
-    Image must be 2D or 3D (multi-channel).
-    If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-    positive valued images are supported.
+    Image must be 2D or 3D (multi-channel). For a 2D image, pass
+    channel_axis=None; the signature's default of -1 treats the last
+    image dimension as channels. If 'levels' is passed to
+    graycomtx_kwargs, the image must contain nonnegative integer values
+    below 'levels'. A time axis is not supported as a channel axis.
 
-    Label_image is assumed to have 0 as background. Label objects are assumed to be positive integers.
+    label_image is assumed to have 0 as background and positive
+    integers for label objects. Feature maps are only computed inside
+    the label objects. Pixels not belonging to any object have value 0
+    in the output feature map. For each object pixel, a patch centered
+    on that pixel and of size window_shape is extracted. A gray-level
+    co-occurrence matrix (GLCM) is computed for the patch, and the
+    Haralick features indicated in props are stored at that pixel.
 
-    ===
-    === IMPORTANT NOTE ===
-    The feature maps are only computed inside the label objects. Pixels not belonging to any object (i.e. background pixels)
-    will have value 0 in the output feature map.
-    Per each pixel in the object, a patch of the input image centered on the pixel and of size window_shape is extracted and
-    the gray-level co-occurrence matrix (GLCM) is computed for that patch. Then, the haralick features indicated in props
-    are measured from the GLCM and stored in the output feature map at the pixel position.
-    ===
+    Haralick features are based on
+    [skimage.feature.graycomatrix](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix).
+    Properties are measured by
+    [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops];
+    see [skimage.feature.graycoprops](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
+    for property definitions and the
+    [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
+    for an illustration.
 
-    Haralick features are based on skimage.feature.graycomatrix and skimage.feature.graycoprops (see their documentation for details
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops
-    https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html).
+    In the output array, a channel axis is always added in position
+    -2, before the feature maps axis. The shape is (Y, X, C, FM),
+    where Y and X are the image height and width, C is the number of
+    channels, and FM is the number of properties times distances times
+    angles. The feature maps on the final axis are ordered by measured
+    property, then distance, then angle.
 
+    The image is padded before extracting patches, to allow feature
+    map computation on borders. By default, the padding width is half
+    of the window size in all dimensions. The padding behaviour can
+    be changed by passing arguments to pad_kwargs.
 
-    In the output array feature maps are stacked on the last dimension (position -1). Their order is:
-    - measured property
-        - distances
-            - angles.
+    Parameters
+    ----------
+    image : numpy.ndarray
+        2D or 3D image for which to compute the Haralick feature map.
+        A 3D image must have two spatial dimensions and one channel
+        dimension. If 'levels' is supplied in graycomtx_kwargs, values
+        must be nonnegative integers below 'levels'.
+    label_image : numpy.ndarray
+        2D image indicating the objects/regions. Pixels with value 0
+        are background; positive integers indicate label objects.
+        Its shape must match the spatial shape of image.
+    props : sequence of str
+        Haralick properties to measure. Pass a nonempty sequence, such
+        as ['contrast']. Although the signature defaults to None and
+        accepts a string, None fails during result allocation and a
+        string gives an incorrect feature-axis size.
+    distances : sequence of int or float
+        Distances to use for GLCM measurement. Pass a nonempty sequence,
+        such as [1]. The signature's None and scalar alternatives fail
+        when the result shape is assembled.
+    angles : sequence of int or float
+        Angles in radians for GLCM measurement. Pass a nonempty
+        sequence, such as [0]. The signature's None and scalar
+        alternatives fail when the result shape is assembled.
+    channel_axis : int or None, optional
+        Axis of the input image corresponding to channels. If None,
+        the image is treated as single-channel and a channel axis of
+        length 1 is added to the output. Pass None for a 2D image.
+        Default: -1.
+    window_shape : int or tuple, optional
+        Patch size for each GLCM calculation; passed to
+        glcm_feature_map_ch. Default: 11. If a window dimension is
+        smaller than the maximum distance, the downstream function
+        prints a warning and still attempts the calculation.
+    regionprops_kwargs : dict or None, optional
+        Additional arguments passed to skimage.measure.regionprops.
+        Default: {}.
+    daskbag_kwargs : dict or None, optional
+        Additional arguments passed to dask.bag.from_sequence.
+        Default: {'npartitions': 8}. The number of tasks is the number
+        of objects times the number of channels.
+    graycomtx_kwargs : dict or None, optional
+        Additional graycomatrix arguments passed to
+        glcm_feature_map_ch. If None, symmetric and normed default to
+        True, and each object's cropped channel image is quantized to
+        8 intensity levels. A supplied dictionary does not inherit
+        those symmetric and normed defaults. Pass distances and angles
+        through their dedicated arguments.
+    pad_kwargs : dict or None, optional
+        Additional np.pad arguments passed to glcm_feature_map_ch.
+        If None, padding defaults to reflect mode.
+    windows_kwargs : dict or None, optional
+        Additional view_as_windows arguments passed to
+        glcm_feature_map_ch. Default: None.
+    zeros_kwargs : dict
+        Additional np.zeros arguments for allocating the output map;
+        pass a mapping such as {'dtype': float}. Although the
+        signature defaults to None, that value fails during output
+        allocation. The same mapping is forwarded to each object map.
+    glcm_concat_kwargs : dict or None, optional
+        Additional np.concatenate arguments for combining properties
+        within each object and channel; passed to glcm_feature_map_ch.
+        Default: None. 'axis' is reserved by the downstream function.
 
-    In other words, when iterating:
-    c = 0
-    for p in props:
-        for d in distances:
-            for a in angles:
-                output_array[..., c]
-                c=c+1
-    One gets the feature maps correctly matching the angle, distance and property.
+    Returns
+    -------
+    fmap : numpy.ndarray
+        Haralick feature map of shape (Y, X, C, FM). FM equals
+        len(props) * len(distances) * len(angles) for valid sequence
+        inputs. The feature axis is last and the channel axis is
+        second to last, including for a 2D single-channel image.
+        Background pixels are zero. With no label objects, the result
+        is a zero-filled map when the required arguments are supplied.
 
-    In the output array, a channel axis is always added in position -2 (i.e. before the feature maps axis).
-    Thus, the output array will have shape: (Y, X, C, FM) where FM is the size of the feature maps axis
-    (i.e. number of distances calculated * number of angles calculated * number of properties measured),
-    Y and X are the height and width of the input image and C is the number of channels.
+    Raises
+    ------
+    AssertionError
+        If channel_axis is neither an integer nor None, or if a
+        downstream function rejects a reserved forwarded argument.
+    TypeError
+        If props, distances, or angles is None; if distances or angles
+        is scalar; or if zeros_kwargs is None at output allocation.
+    ValueError
+        If regionprops, graycomatrix, or graycoprops rejects an input.
 
-    The image is padded before extracting patches, to allow feature map computation on borders. By default, the padding width
-    is half of the window size in all dimensions. The padding behaviour can be changed by passing arguments to the pad_kwargs.
+    Notes
+    -----
+    By default, None is passed to graycomtx_kwargs downstream. Each
+    individual object bounding box is then rescaled to 8 intensity
+    levels (0-7). With multiple channels, each object's channel is
+    rescaled independently. Setting 'levels' avoids all intensity
+    rescaling and specifies the allowed gray levels, starting at 0.
+    For example, 'levels'=256 can retain uint8 values from 0 to 255;
+    'levels'=200 requires all input values to be below 200. Refer to
+    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    for more details.
 
-    ===
-    === IMPORTANT NOTE ===
-    By default, None is passed to graycomtx_kwargs to the downstram glcm_feature_map_ch function.
-    This leads to the following behavior when rescaling the image intensity:
-        - If no channel axis is specified, each individual object bounding box
-        is rescaled to 8 intensity levels (0-7) before calculating the GLCM.
-        - If a channel axis is specified, per each channel, each individual
-        object bounding box independently rescaled to 8 intensity levels (0-7)
-        before calculating the GLCM for that channel.
-    To avoid per-object rescaling, the 'levels' argument needs to be set to the
-    desired value in graycomtx_kwargs. Note that setting 'levels' to any value will
-    completely avoid any intensity rescaling, while also specifying the number of
-    intensity levels to use for calculating the GLCM matrix.
-    For example, if an image is uint8 data type, setting 'levels' to 256 in
-    graycomtx_kwargs will avoid rescaling and indicate that per each object gray
-    levels from 0 to 255 should be used for GLCM calculation. While setting 'levels'
-    to 200 will avoid rescaling and indicate that per each object gray levels from 0 to 199
-    should be used for GLCM calculation.
-    Ref to the documentation of glcm_feature_map_ch for more details.
-    ===
+    A suggested Dask partition count is about four times the number
+    of workers and about ten tasks per partition. For positive
+    n_tasks, the original guidance gives:
 
-    The function has been tested on:
-    - single channel images (2D numpy arrays) with no label objects (i.e. label_image is all zeros), with one label object
-    and with multiple label objects.
-    - multi-channel images (3D numpy arrays) with no label objects (i.e. label_image is all zeros), with one label object
-    and with multiple label objects.
+    ```python
+    npartitions = min(max(n_tasks // 10, n_workers * 4), n_tasks)
+    ```
 
-    === === ===
-    Inputs:
-    - image: 2D or 3D numpy array. The input image for which the haralick feature map has to be computed.
-    If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-    positive valued images are supported.
-
-    - label_image: 2D numpy array. The labelled image indicating the objects/regions for which the haralick feature map
-    has to be computed. Pixels with value 0 are considered background. Positive integers indicate label objects.
-    label_image must have the same shape of the input image, minus the channel axis (if present).
-
-    - props: str, sequence or None. Single haralick feature (if str) or list of haralick features (if list) to measure. Optional.
-    Default: 'contrast'.
-
-    - distances: int, float, tuple, list, sequence or None. The distance (if int or float) or list of distances to use for haralick
-    features measurement. Optional. Default: [1].
-
-    - angles: int, float, tuple, list, sequence or None. The angle (if int or float) or list of angles to use for haralick
-    features measurement. Optional. Default: [0].
-
-    - channel_axis: int or None. The axis of the input image corresponding to channels. If None, the input image is assumed
-    to have no channel axis (i.e. it is single channel). Optional. Default: -1.
-
-    - window_shape: int or tuple. The size of the patch to extract around each pixel for GLCM computation. If int, the same
-    size is used for all dimensions. Optional. Default: 11. NOTE: the window size must allow to calculate haralick
-    features for the input distances and angles. Thus, it must be at least equal to the max distance used (in the desired
-    angle). For this reason, a warning is printed if any of the window dimensions is smaller than the max distance. Nevertheless,
-    the function will still try run, but could lead to errors.
-
-    - regionprops_kwargs: dict or None. Additional arguments to pass to skimage.measure.regionprops for region properties extraction.
-    Optional. Default: {}.
-
-    - daskbag_kwargs: dict or None. Additional arguments to pass to dask.bag.from_sequence for Dask bag creation. Optional. Default: {'npartitions':8}.
-    NOTE: 'npartitions' can be adjusted depending on the number of workers and number of tasks (i.e. number of objects * number of channels).
-    A good rule of thumb is to have about 4× the number of workers as npartitions, and about 10 tasks per partition. Thus, a good value for
-    npartitions can be calculated as follows:
-
-    npartitions = min(
-                      max(n_tasks // 10, n_workers * 4),  # at least 4× workers, about 10 tasks per partition
-                      n_tasks                             # can't exceed total tasks
-                        )
-
-    - graycomtx_kwargs: dict or None. Additional arguments to pass to graycomatrix. Optional. Default: {'symmetric':True,'normed':True}.
-    NOTE: 'distances' and 'angles' can't be passed here, use the dedicated arguments instead.
-
-    - pad_kwargs: dict or None. Additional arguments to pass to np.pad for image padding before patch extraction. Optional.
-    Default: {'mode':'reflect'}. NOTE: by default, the padding width is set to half of the window size in all dimensions.
-
-    - windows_kwargs: dict or None. Additional arguments to pass to skimage.util.shape.view_as_windows for patch extraction.
-    Optional. Default: {}.
-
-    - zeros_kwargs: dict or None. Additional arguments to pass to np.zeros for feature map array initialization. Optional.
-    Default: {'dtype':float}. NOTE: 'a' can't be passed here, as the shape of the array is hard coded.
-
-    - glcm_concat_kwargs: dict or None. Additional arguments to pass to np.concatenate for concatenating multiple haralick measurements
-    per pixel. Optional. Default: {}. NOTE: 'axis' can't be passed here, as it is hard coded to be in position 0.
-
-
-
-    === === ===
-    Outputs:
-    - feature_map: numpy array. The output haralick feature map. Its shape is (Y, X, C, FM) where Y and X are the height
-    and width of the input image, C is the number of channels and FM is the size of the feature maps axis
-    (i.e. number of distances calculated * number of angles calculated * number of properties measured).
-    This extra dimension, which is always in position -1, is where the feature maps per each distance, angle and property
-    are stacked.
-
+    Examples
+    --------
+    >>> import dask
+    >>> import numpy as np
+    >>> image = np.array([[0, 1, 0], [0, 1, 0], [0, 1, 0]], dtype=np.uint8)
+    >>> labels = np.ones((3, 3), dtype=np.uint8)
+    >>> with dask.config.set(scheduler="synchronous"):
+    ...     fmap = parallel_glcm_feature_map(
+    ...         image, labels, props=["contrast"], distances=[1], angles=[0],
+    ...         channel_axis=None, window_shape=3,
+    ...         graycomtx_kwargs={"levels": 2, "symmetric": True, "normed": True},
+    ...         zeros_kwargs={"dtype": float},
+    ...         daskbag_kwargs={"npartitions": 1},
+    ...     )
+    >>> fmap.shape
+    (3, 3, 1, 1)
     """
     assert isinstance(channel_axis, int) or channel_axis == None, (
         "channel_axis must be either int or None"

@@ -5,13 +5,9 @@
       heading_level: 1
       members: false
 
-::: acid.feature_extraction.measure_haralick.name_column
+::: acid.feature_extraction.measure_haralick.glcm_feature_map
     options:
       docstring_style: numpy
-      heading_level: 2
-
-::: acid.feature_extraction.measure_haralick.measure_haralick_image
-    options:
       heading_level: 2
 
 ::: acid.feature_extraction.measure_haralick.glcm_feature_map_ch
@@ -19,17 +15,7 @@
       docstring_style: numpy
       heading_level: 2
 
-::: acid.feature_extraction.measure_haralick.glcm_feature_map
-    options:
-      docstring_style: numpy
-      heading_level: 2
-
 ::: acid.feature_extraction.measure_haralick.glcm_object
-    options:
-      docstring_style: numpy
-      heading_level: 2
-
-::: acid.feature_extraction.measure_haralick.parallel_glcm_feature_map
     options:
       docstring_style: numpy
       heading_level: 2
@@ -48,4 +34,18 @@
 
 ::: acid.feature_extraction.measure_haralick.measure_haralick_features
     options:
+      heading_level: 2
+
+::: acid.feature_extraction.measure_haralick.measure_haralick_image
+    options:
+      heading_level: 2
+
+::: acid.feature_extraction.measure_haralick.name_column
+    options:
+      docstring_style: numpy
+      heading_level: 2
+
+::: acid.feature_extraction.measure_haralick.parallel_glcm_feature_map
+    options:
+      docstring_style: numpy
       heading_level: 2

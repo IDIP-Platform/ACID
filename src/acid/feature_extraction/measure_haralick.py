@@ -123,21 +123,21 @@ def name_column(
     Parameters
     ----------
     measurement : str
-        Base measurement name.
+        Base `measurement` name.
     prefix : str or None, optional
-        Text to place before the measurement when a suffix is also given.
+        Text to place before the `measurement` when a `suffix` is also given.
     suffix : str or None, optional
-        Text to place after the measurement.
+        Text to place after the `measurement`.
     prefix_sep : str or None, optional
-        Separator between the prefix and measurement. Defaults to "_".
+        Separator between the `prefix` and `measurement`. Defaults to `"_"`.
     suffix_sep : str or None, optional
-        Separator between the measurement and suffix. Defaults to "_".
+        Separator between the `measurement` and `suffix`. Defaults to `"_"`.
 
     Returns
     -------
     new_col : str
-        The assembled column name. Without a suffix, the current implementation
-        returns ``measurement`` unchanged, even if a prefix is provided.
+        The assembled column name. Without a `suffix`, the current implementation
+        returns `measurement` unchanged, even if a `prefix` is provided.
 
     Examples
     --------
@@ -189,49 +189,49 @@ def measure_haralick_image(
     """Measure Haralick features on an entire two-dimensional image.
 
     Build one gray-level co-occurrence matrix (GLCM) for each requested
-    distance and angle with skimage.feature.graycomatrix, then measure
-    properties with [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops].
-    See the [graycomatrix documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix),
-    the [scikit-image graycoprops property definitions](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops),
+    distance and angle with `skimage.feature.graycomatrix`, then measure
+    properties with [ACID `graycoprops`][acid.feature_extraction.graycoprops_compiled.graycoprops].
+    See the [`graycomatrix` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix),
+    the [scikit-image `graycoprops` property definitions](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops),
     and the [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
     for details.
 
-    Require a 2D, single-channel image. By default, rescale the image
-    to 8 intensity levels (0-7) before calculating the GLCM. Clip
+    Require a 2D, single-channel `image`. By default, rescale the `image`
+    to `8` intensity levels (`0`-`7`) before calculating the GLCM. Clip
     values at the 1st and 99th percentiles before quantization.
-    Supply 'levels' in graycomtx_kwargs to avoid rescaling and use
-    the original pixel values. For example, set 'levels' to 256 for
-    an image with integer pixel values in the range 0-255. Treat 0
-    as the lowest intensity value; 'levels' specifies the number
-    of gray levels starting from 0.
+    Supply `levels` in `graycomtx_kwargs` to avoid rescaling and use
+    the original pixel values. For example, set `levels` to `256` for
+    an `image` with integer pixel values in the range `0`-`255`. Treat `0`
+    as the lowest intensity value; `levels` specifies the number
+    of gray levels starting from `0`.
 
     Parameters
     ----------
     image : numpy.ndarray
-        Supply the 2D image for which to compute Haralick features.
-        When 'levels' is supplied in graycomtx_kwargs, supply
-        nonnegative integer values below 'levels'.
+        Supply the 2D `image` for which to compute Haralick features.
+        When `levels` is supplied in `graycomtx_kwargs`, supply
+        nonnegative integer values below `levels`.
     prop : str, sequence of str, or None, optional
         Specify one Haralick feature or a sequence of features to
-        measure. Default: ['contrast', 'dissimilarity',
-        'homogeneity', 'energy', 'correlation', 'ASM', 'mean',
-        'variance', 'std', 'entropy']. Avoid relying on the compiled
+        measure. Default: [`'contrast'`, `'dissimilarity'`,
+        `'homogeneity'`, `'energy'`, `'correlation'`, `'ASM'`, `'mean'`,
+        `'variance'`, `'std'`, `'entropy'`]. Avoid relying on the compiled
         entropy calculation for some inputs because it is unreliable.
     distances : int, float, tuple, list, sequence, or None, optional
-        Specify one distance or a sequence of distances for GLCM
-        measurement. Default: [1].
+        Specify one distance or a sequence of `distances` for GLCM
+        measurement. Default: `[1]`.
     angles : int, float, tuple, list, sequence, or None, optional
-        Specify one angle or a sequence of angles in radians for GLCM
-        measurement. Default: [0].
+        Specify one angle or a sequence of `angles` in radians for GLCM
+        measurement. Default: `[0]`.
     graycomtx_kwargs : dict or None, optional
-        Pass additional arguments to graycomatrix. If None, use
-        symmetric=True and normed=True. When 'levels' is absent,
-        quantize the image to 8 levels and pass levels=8.
-        Supplying 'levels' skips quantization; a supplied mapping
-        does not inherit the symmetric or normed defaults. Pass
-        distances and angles through their dedicated arguments.
+        Pass additional arguments to `graycomatrix`. If `None`, use
+        `symmetric=True` and `normed=True`. When `levels` is absent,
+        quantize the `image` to `8` levels and pass `levels=8`.
+        Supplying `levels` skips quantization; a supplied mapping
+        does not inherit the `symmetric` or `normed` defaults. Pass
+        `distances` and `angles` through their dedicated arguments.
     sep : str or None, optional
-        Separate components in measurement names. Default: '_'.
+        Separate components in measurement names. Default: `'_'`.
 
     Returns
     -------
@@ -245,11 +245,11 @@ def measure_haralick_image(
     Raises
     ------
     AssertionError
-        Occurs if distances or angles is also supplied in
-        graycomtx_kwargs.
+        Occurs if `distances` or `angles` is also supplied in
+        `graycomtx_kwargs`.
     ValueError
-        Occurs if graycomatrix rejects the image or levels, if
-        graycoprops rejects a property, or if no properties are
+        Occurs if `graycomatrix` rejects `image` or `levels`, if
+        `graycoprops` rejects a property, or if no properties are
         requested.
 
     Notes
@@ -257,14 +257,14 @@ def measure_haralick_image(
     Build measurement names from the property and positional distance
     and angle indices. Join these components with `sep` (default `_`)
     when indices are needed. Using indices keeps distance and angle
-    values, including decimal points, out of the Series index:
+    values, including decimal points, out of the `pandas.Series` index:
 
     - Use the property name alone for one distance and one angle.
-    - Append the distance index for multiple distances and one angle.
-    - Append 0 and the angle index for one distance and multiple angles.
-    - Append both indices for multiple distances and angles.
+    - Append the distance index for multiple `distances` and one angle.
+    - Append `0` and the angle index for one distance and multiple `angles`.
+    - Append both indices for multiple `distances` and `angles`.
 
-    Require normed=True in graycomtx_kwargs for reliable mean,
+    Require `normed=True` in `graycomtx_kwargs` for reliable mean,
     variance, and std measurements. Use the compiled entropy
     property with caution because it can produce incorrect results
     or raise an error for some inputs.
@@ -440,19 +440,19 @@ def glcm_feature_map_ch(
 ) -> np.ndarray:
     """Compute a Haralick feature map for one object.
 
-    Image must be 2D (as a corollary, the image is single channel). If
-    'levels' is passed to graycomtx_kwargs, the image must contain
-    nonnegative integer values below 'levels'.
+    The `image` must be 2D (as a corollary, `image` is single channel). If
+    `levels` is passed to `graycomtx_kwargs`, `image` must contain
+    nonnegative integer values below `levels`.
 
-    Mask is assumed to have 0 as background. Everything which is non-zero
-    in the mask is considered foreground and part of a single object/region.
+    The `mask` is assumed to have `0` as background. Everything which is non-zero
+    in `mask` is considered foreground and part of a single object/region.
 
-    Per each pixel in the object, a patch of the input image centered on the
-    pixel and of size window_shape is extracted and the gray-level
+    Per each pixel in the object, a patch of the input `image` centered on the
+    pixel and of size `window_shape` is extracted and the gray-level
     co-occurrence matrix (GLCM) is computed for that patch. Then, the
-    Haralick features indicated in props are measured from the GLCM and
+    Haralick features indicated in `props` are measured from the GLCM and
     stored in the output feature map at the pixel position. Pixels outside
-    the mask remain zero.
+    `mask` remain zero.
 
     Haralick features are based on `skimage.feature.graycomatrix`; ACID's
     [`graycoprops`][acid.feature_extraction.graycoprops_compiled.graycoprops]
@@ -463,103 +463,103 @@ def glcm_feature_map_ch(
     - [`skimage.feature.graycoprops`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
     - [`GLCM Texture Features`](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
 
-    The image is padded before extracting patches, to allow feature map
+    The `image` is padded before extracting patches, to allow feature map
     computation on borders. By default, the padding width is half of the
     window size in all dimensions. The padding behaviour can be changed
-    by passing arguments to pad_kwargs.
+    by passing arguments to `pad_kwargs`.
 
-    By default, the image is rescaled to 8 intensity levels (0-7) before
-    calculating the GLCM. To change this behaviour, pass the 'levels'
-    argument in graycomtx_kwargs. For example, if an image has pixel
-    values in the range 0-255, setting 'levels' to 256 in
-    graycomtx_kwargs will avoid rescaling and use the original pixel
-    values for GLCM calculation. Note that 0 is always assumed to be the
-    lowest intensity value and that no rescaling is performed if 'levels'
-    is specified. 'levels' is simply the number of intensity levels used
-    for GLCM calculation, starting from 0. Without 'levels', the image
+    By default, `image` is rescaled to `8` intensity levels (`0`-`7`) before
+    calculating the GLCM. To change this behaviour, pass the `levels`
+    argument in `graycomtx_kwargs`. For example, if an `image` has pixel
+    values in the range `0`-`255`, setting `levels` to `256` in
+    `graycomtx_kwargs` will avoid rescaling and use the original pixel
+    values for GLCM calculation. Note that `0` is always assumed to be the
+    lowest intensity value and that no rescaling is performed if `levels`
+    is specified. `levels` is simply the number of intensity levels used
+    for GLCM calculation, starting from `0`. Without `levels`, `image`
     is clipped at its 1st and 99th percentiles before rescaling.
-    The "levels" argument is passed to graycomatrix; refer to its
+    The `levels` argument is passed to `graycomatrix`; refer to its
     documentation for additional details.
 
     Parameters
     ----------
     image : numpy.ndarray
-        2D numpy array. The input image for which the Haralick feature map
-        has to be computed. If 'levels' is passed to graycomtx_kwargs,
-        the image must contain nonnegative integer values below 'levels'.
+        2D numpy array. The input `image` for which the Haralick feature map
+        has to be computed. If `levels` is passed to `graycomtx_kwargs`,
+        `image` must contain nonnegative integer values below `levels`.
     props : str, sequence of str, or None, optional
         Single Haralick feature (if str) or sequence of Haralick features
-        to measure. Default: 'contrast'.
+        to measure. Default: `'contrast'`.
     distances : int, float, tuple, list, sequence, or None, optional
-        The distance (if int or float) or sequence of distances to use for
-        Haralick features measurement. Default: [1].
+        The distance (if int or float) or sequence of `distances` to use for
+        Haralick features measurement. Default: `[1]`.
     angles : int, float, tuple, list, sequence, or None, optional
-        The angle (if int or float) or sequence of angles in radians to use
-        for Haralick features measurement. Default: [0].
+        The angle (if int or float) or sequence of `angles` in radians to use
+        for Haralick features measurement. Default: `[0]`.
     mask : array_like or None, optional
-        2D mask indicating the object/region for which the Haralick feature
+        2D `mask` indicating the object/region for which the Haralick feature
         map has to be computed. Nonzero values form one region; labels are
-        not processed separately. If None, the entire image is considered
-        as the object/region. Default: None.
+        not processed separately. If `None`, the entire `image` is considered
+        as the object/region. Default: `None`.
     window_shape : int or tuple, optional
         The size of the patch to extract around each pixel for GLCM
         computation. If int, the same size is used for all dimensions.
-        Default: 11. The window size must allow the requested distances
-        and angles. A warning is printed if any window dimension is
+        Default: `11`. The window size must allow the requested `distances`
+        and `angles`. A warning is printed if any window dimension is
         smaller than the maximum distance; the function still attempts
         the calculation and could raise an error.
     graycomtx_kwargs : dict or None, optional
-        Additional arguments to pass to graycomatrix. If None, defaults
-        to {'symmetric': True, 'normed': True}. A supplied dictionary does
-        not inherit these defaults. 'distances' and 'angles' cannot be
+        Additional arguments to pass to `graycomatrix`. If `None`, defaults
+        to `{'symmetric': True, 'normed': True}`. A supplied dictionary does
+        not inherit these defaults. `distances` and `angles` cannot be
         passed here; use the dedicated arguments instead.
     pad_kwargs : dict or None, optional
-        Additional arguments to pass to np.pad for image padding before
-        patch extraction. If None, defaults to {'mode': 'reflect'}.
-        Unless pad_width is supplied, the padding width is set to half
+        Additional arguments to pass to `np.pad` for `image` padding before
+        patch extraction. If `None`, defaults to `{'mode': 'reflect'}`.
+        Unless `pad_width` is supplied, the padding width is set to half
         of the window size in all dimensions.
     windows_kwargs : dict or None, optional
-        Additional arguments to pass to skimage.util.shape.view_as_windows
-        for patch extraction. Default: {}. 'window_shape' cannot be
+        Additional arguments to pass to `skimage.util.shape.view_as_windows`
+        for patch extraction. Default: `{}`. `window_shape` cannot be
         passed here; use its dedicated argument instead.
     zeros_kwargs : dict or None, optional
-        Additional arguments to pass to np.zeros for feature map array
-        initialization. If None, defaults to {'dtype': float}. 'a'
+        Additional arguments to pass to `np.zeros` for feature map array
+        initialization. If `None`, defaults to `{'dtype': float}`. `a`
         cannot be passed here; the shape of the array is hard coded.
     concat_kwargs : dict or None, optional
-        Additional arguments to pass to np.concatenate for concatenating
-        multiple Haralick measurements per pixel. Default: {}. 'axis'
-        cannot be passed here; it is fixed at 0.
+        Additional arguments to pass to `np.concatenate` for concatenating
+        multiple Haralick measurements per pixel. Default: `{}`. `axis`
+        cannot be passed here; it is fixed at `0`.
 
     Returns
     -------
     feature_map : numpy.ndarray
         The output Haralick feature map. Its shape is the same as the
-        input image, plus an extra dimension of size: number of distances
-        calculated * number of angles calculated * number of properties
-        measured. This extra dimension, which is always in position -1,
+        input `image`, plus an extra dimension of size: number of `distances`
+        calculated * number of `angles` calculated * number of properties
+        measured. This extra dimension, which is always in position `-1`,
         is where the feature maps per each distance, angle and property
-        are stacked. Values outside the mask are zero.
+        are stacked. Values outside `mask` are zero.
 
     Raises
     ------
     AssertionError
-        If distances or angles are also passed in graycomtx_kwargs,
-        window_shape in windows_kwargs, a in zeros_kwargs, or axis
-        in concat_kwargs.
+        If `distances` or `angles` are also passed in `graycomtx_kwargs`,
+        `window_shape` in `windows_kwargs`, `a` in `zeros_kwargs`, or `axis`
+        in `concat_kwargs`.
     ValueError
-        If graycomatrix rejects a window or a requested property is
-        invalid for graycoprops.
+        If `graycomatrix` rejects a window or a requested property is
+        invalid for `graycoprops`.
 
     Notes
     -----
     In the output array feature maps are stacked on the last dimension
-    (position -1). Their order is: measured property, then distance,
-    then angle. In other words, when iterating over props, distances,
-    and angles in that order, successive feature_map[..., c] slices
-    match those properties, distances, and angles.
+    (position `-1`). Their order is: measured property, then distance,
+    then angle. In other words, when iterating over `props`, `distances`,
+    and `angles` in that order, successive `feature_map[..., c]` slices
+    match those properties, `distances`, and `angles`.
 
-    Mean, variance, and std require normed=True for reliable results.
+    Mean, variance, and std require `normed=True` for reliable results.
     The compiled entropy property is unreliable for some inputs.
 
     Examples
@@ -757,125 +757,125 @@ def glcm_feature_map(
     feature_concat_axis: int = -1,
     feature_concat_kwargs: dict | None = None,
 ) -> np.ndarray:
-    """Wrap glcm_feature_map_ch to support multi-channel images.
+    """Wrap `glcm_feature_map_ch` to support multi-channel images.
 
-    If channel_axis is None, behaves exactly like glcm_feature_map_ch.
-    If channel_axis is provided, iterates over sub-arrays along
-    channel_axis and computes glcm_feature_map_ch for each channel
-    independently. The image must have two spatial dimensions and,
-    when channel_axis is provided, one channel dimension. The mask is
+    If `channel_axis` is `None`, behaves exactly like `glcm_feature_map_ch`.
+    If `channel_axis` is provided, iterates over sub-arrays along
+    `channel_axis` and computes `glcm_feature_map_ch` for each channel
+    independently. The `image` must have two spatial dimensions and,
+    when `channel_axis` is provided, one channel dimension. The `mask` is
     shared across channels.
 
-    If stack_channels=True (default), the output shape is (Y, X, F, C),
-    where F is the number of features per channel and C is the number
+    If `stack_channels=True` (default), the output shape is `(Y, X, F, C)`,
+    where `F` is the number of features per channel and `C` is the number
     of channels. By default the channel dimension is in the last
-    position, but it can be moved using stack_axis. If
-    stack_channels=False, feature maps are flattened across channels
-    into an axis of length F * C. By default this axis is last, but it
-    can be moved using feature_concat_axis. Within the flattened axis,
+    position, but it can be moved using `stack_axis`. If
+    `stack_channels=False`, feature maps are flattened across channels
+    into an axis of length `F * C`. By default this axis is last, but it
+    can be moved using `feature_concat_axis`. Within the flattened axis,
     features come first and channels second.
 
-    By default, None is passed to graycomtx_kwargs. If no channel axis
-    is specified, the entire image is rescaled to 8 intensity levels
-    (0-7) before calculating the GLCM. If a channel axis is specified,
-    each channel is independently rescaled to 8 intensity levels (0-7)
-    before calculating the GLCM for that channel. Supplying 'levels'
-    in graycomtx_kwargs skips this rescaling. Refer to
-    glcm_feature_map_ch for more details.
+    By default, `None` is passed to `graycomtx_kwargs`. If no channel axis
+    is specified, the entire `image` is rescaled to `8` intensity levels
+    (`0`-`7`) before calculating the GLCM. If a channel axis is specified,
+    each channel is independently rescaled to `8` intensity levels (`0`-`7`)
+    before calculating the GLCM for that channel. Supplying `levels`
+    in `graycomtx_kwargs` skips this rescaling. Refer to
+    `glcm_feature_map_ch` for more details.
 
     Parameters
     ----------
     image : numpy.ndarray
-        Input image. Must be 2D when channel_axis is None or 3D with
+        Input `image`. Must be 2D when `channel_axis` is `None` or 3D with
         two spatial dimensions and one channel dimension otherwise.
-        If 'levels' is passed to graycomtx_kwargs, the image must
-        contain nonnegative integer values below 'levels'.
+        If `levels` is passed to `graycomtx_kwargs`, `image` must
+        contain nonnegative integer values below `levels`.
     props : str, sequence of str, or None, optional
-        Haralick properties to measure; same as glcm_feature_map_ch.
-        Default: 'contrast'.
+        Haralick properties to measure; same as `glcm_feature_map_ch`.
+        Default: `'contrast'`.
     distances : int, float, tuple, list, sequence, or None, optional
-        Pixel distances for the GLCM; same as glcm_feature_map_ch.
-        Default: [1].
+        Pixel `distances` for the GLCM; same as `glcm_feature_map_ch`.
+        Default: `[1]`.
     angles : int, float, tuple, list, sequence, or None, optional
-        Angles in radians for the GLCM; same as glcm_feature_map_ch.
-        Default: [0].
+        Angles in radians for the GLCM; same as `glcm_feature_map_ch`.
+        Default: `[0]`.
     mask : array_like or None, optional
-        Shared 2D mask for all channels; same as glcm_feature_map_ch.
-        Nonzero pixels are measured. If None, all pixels are measured.
-        Default: None.
+        Shared 2D `mask` for all channels; same as `glcm_feature_map_ch`.
+        Nonzero pixels are measured. If `None`, all pixels are measured.
+        Default: `None`.
     channel_axis : int or None, optional
-        Axis corresponding to channels. If None, the image is treated
-        as single-channel. Default: None.
+        Axis corresponding to channels. If `None`, `image` is treated
+        as single-channel. Default: `None`.
     window_shape : int or tuple, optional
-        If channel_axis is None, same as glcm_feature_map_ch. Otherwise,
+        If `channel_axis` is `None`, same as `glcm_feature_map_ch`. Otherwise,
         an int applies to both spatial dimensions; a tuple must match
-        the number of spatial dimensions (image.ndim - 1). Default: 11.
+        the number of spatial dimensions (`image.ndim - 1`). Default: `11`.
     graycomtx_kwargs : dict or None, optional
-        Additional arguments for graycomatrix, forwarded to each
-        glcm_feature_map_ch call. Default: None.
+        Additional arguments for `graycomatrix`, forwarded to each
+        `glcm_feature_map_ch` call. Default: `None`.
     pad_kwargs : dict or None, optional
-        Additional np.pad arguments forwarded to glcm_feature_map_ch.
-        Default: None.
+        Additional `np.pad` arguments forwarded to `glcm_feature_map_ch`.
+        Default: `None`.
     windows_kwargs : dict or None, optional
-        Additional view_as_windows arguments forwarded to
-        glcm_feature_map_ch. Default: None.
+        Additional `view_as_windows` arguments forwarded to
+        `glcm_feature_map_ch`. Default: `None`.
     zeros_kwargs : dict or None, optional
-        Additional np.zeros arguments forwarded to glcm_feature_map_ch.
-        Default: None.
+        Additional `np.zeros` arguments forwarded to `glcm_feature_map_ch`.
+        Default: `None`.
     glcm_concat_kwargs : dict or None, optional
-        Same as concat_kwargs in glcm_feature_map_ch. These arguments
-        combine properties within each channel. Default: None.
+        Same as `concat_kwargs` in `glcm_feature_map_ch`. These arguments
+        combine properties within each channel. Default: `None`.
     stack_channels : bool, optional
-        If True, keeps the channel dimension separate (recommended).
-        If False, flattens channel features into one axis.
-        Default: True. Ignored when channel_axis is None.
+        If `True`, keeps the channel dimension separate (recommended).
+        If `False`, flattens channel features into one axis.
+        Default: `True`. Ignored when `channel_axis` is `None`.
     stack_axis : int, optional
         Axis along which the channel dimension is placed when
-        stack_channels=True. Default: -1. Ignored when channel_axis
-        is None.
+        `stack_channels=True`. Default: `-1`. Ignored when `channel_axis`
+        is `None`.
     stack_kwargs : dict or None, optional
-        Intended as additional np.stack arguments. The current
-        implementation checks that 'axis' is absent but does not pass
-        this dictionary to np.stack. Default: None. Ignored when
-        channel_axis is None.
+        Intended as additional `np.stack` arguments. The current
+        implementation checks that `axis` is absent but does not pass
+        this dictionary to `np.stack`. Default: `None`. Ignored when
+        `channel_axis` is `None`.
     feature_concat_axis : int, optional
         Axis along which the flattened feature dimension is placed
-        when stack_channels=False. Default: -1. Ignored when
-        channel_axis is None.
+        when `stack_channels=False`. Default: `-1`. Ignored when
+        `channel_axis` is `None`.
     feature_concat_kwargs : dict or None, optional
-        Intended as additional np.concatenate arguments. The current
-        implementation checks that 'axis' is absent but reshapes the
-        stacked array instead of calling np.concatenate. Default:
-        None. Ignored when channel_axis is None.
+        Intended as additional `np.concatenate` arguments. The current
+        implementation checks that `axis` is absent but reshapes the
+        stacked array instead of calling `np.concatenate`. Default:
+        `None`. Ignored when `channel_axis` is `None`.
 
     Returns
     -------
     feature_map : numpy.ndarray
-        Array containing Haralick feature maps. With no channel_axis,
-        the shape is (Y, X, F), as for glcm_feature_map_ch. With
-        stack_channels=True, the shape is (Y, X, F, C) before any
-        stack_axis move. With stack_channels=False, the function
+        Array containing Haralick feature maps. With no `channel_axis`,
+        the shape is `(Y, X, F)`, as for `glcm_feature_map_ch`. With
+        `stack_channels=True`, the shape is `(Y, X, F, C)` before any
+        `stack_axis` move. With `stack_channels=False`, the function
         returns the locally named flattened array of shape
-        (Y, X, F * C) before any feature_concat_axis move.
+        `(Y, X, F * C)` before any `feature_concat_axis` move.
 
     Raises
     ------
     AssertionError
-        If a tuple window_shape does not match the number of spatial
-        dimensions, or if 'axis' is supplied in stack_kwargs or
-        feature_concat_kwargs. glcm_feature_map_ch may also reject
+        If a tuple `window_shape` does not match the number of spatial
+        dimensions, or if `axis` is supplied in `stack_kwargs` or
+        `feature_concat_kwargs`. `glcm_feature_map_ch` may also reject
         reserved forwarded arguments.
     ValueError
         If a requested property or GLCM window is invalid, as raised
-        by glcm_feature_map_ch.
+        by `glcm_feature_map_ch`.
 
     Notes
     -----
-    F is len(props) * len(distances) * len(angles), after defaults and
-    scalar arguments are normalized by glcm_feature_map_ch. The
+    `F` is `len(props) * len(distances) * len(angles)`, after defaults and
+    scalar arguments are normalized by `glcm_feature_map_ch`. The
     feature axis is ordered by property, distance, then angle.
     For the flattened result, channels vary fastest within each
-    feature. A supplied graycomtx_kwargs dictionary without 'levels'
+    feature. A supplied `graycomtx_kwargs` dictionary without `levels`
     still triggers independent rescaling of each channel.
 
     Examples
@@ -1004,83 +1004,83 @@ def glcm_object(
 ) -> tuple:
     """Compute a feature map for a segmented object in a given channel.
 
-    Wrapper for Dask: select one channel from the region's cropped
-    intensity image, use the region image as its mask, and compute a
+    Wrapper for Dask: select one channel from the `region`'s cropped
+    intensity image, use the `region` image as its mask, and compute a
     local Haralick feature map. See
-    [glcm_feature_map][acid.feature_extraction.measure_haralick.glcm_feature_map]
+    [`glcm_feature_map`][acid.feature_extraction.measure_haralick.glcm_feature_map]
     for details.
 
     Parameters
     ----------
     region : RegionProperties
-        Segmented object returned by skimage.measure.regionprops with an
+        Segmented object returned by `skimage.measure.regionprops` with an
         intensity image. The intensity image must have its channel axis in
-        position -1, and the region image must be a two-dimensional mask.
+        position `-1`, and the `region` image must be a two-dimensional mask.
     channel_index : int, optional
-        Index of the channel to select from the last axis of the region's
-        intensity image. Default: -1, the last channel.
+        Index of the channel to select from the last axis of the `region`'s
+        intensity image. Default: `-1`, the last channel.
     props : str, sequence of str, or None, optional
-        Haralick properties to measure; passed to glcm_feature_map.
-        Default: 'contrast'.
+        Haralick properties to measure; passed to `glcm_feature_map`.
+        Default: `'contrast'`.
     distances : int, float, tuple, list, sequence, or None, optional
-        Pixel distances for the GLCM; passed to glcm_feature_map.
-        Default: [1].
+        Pixel `distances` for the GLCM; passed to `glcm_feature_map`.
+        Default: `[1]`.
     angles : int, float, tuple, list, sequence, or None, optional
-        Angles in radians for the GLCM; passed to glcm_feature_map.
-        Default: [0].
+        Angles in radians for the GLCM; passed to `glcm_feature_map`.
+        Default: `[0]`.
     window_shape : int or tuple, optional
         Window size for the selected two-dimensional channel; passed to
-        glcm_feature_map. Default: 11.
+        `glcm_feature_map`. Default: `11`.
     graycomtx_kwargs : dict or None, optional
-        Additional graycomatrix arguments; passed to glcm_feature_map.
-        Default: None. Supplying 'levels' skips the default rescaling.
+        Additional `graycomatrix` arguments; passed to `glcm_feature_map`.
+        Default: `None`. Supplying `levels` skips the default rescaling.
     pad_kwargs : dict or None, optional
-        Additional np.pad arguments; passed to glcm_feature_map.
-        Default: None.
+        Additional `np.pad` arguments; passed to `glcm_feature_map`.
+        Default: `None`.
     windows_kwargs : dict or None, optional
-        Additional view_as_windows arguments; passed to glcm_feature_map.
-        Default: None.
+        Additional `view_as_windows` arguments; passed to `glcm_feature_map`.
+        Default: `None`.
     zeros_kwargs : dict or None, optional
-        Additional np.zeros arguments for the local feature map; passed to
-        glcm_feature_map. Default: None.
+        Additional `np.zeros` arguments for the local feature map; passed to
+        `glcm_feature_map`. Default: `None`.
     glcm_concat_kwargs : dict or None, optional
-        Additional np.concatenate arguments for combining properties;
-        passed to glcm_feature_map. Default: None.
+        Additional `np.concatenate` arguments for combining properties;
+        passed to `glcm_feature_map`. Default: `None`.
 
     Returns
     -------
     label : int
-        The region's label.
+        The `region`'s label.
     bbox : tuple of int
-        The region's bounding box as (min_row, min_col, max_row, max_col).
+        The `region`'s bounding box as `(min_row, min_col, max_row, max_col)`.
     channel_index : int
         The selected channel index, as passed to this function.
     fmap_local : numpy.ndarray
-        Haralick feature map for the selected channel within the region's
-        bounding box. Its shape is (height, width, F), where F is the
-        number of requested properties times distances times angles.
-        Pixels outside the region mask are zero.
+        Haralick feature map for the selected channel within the `region`'s
+        bounding box. Its shape is `(height, width, F)`, where `F` is the
+        number of requested properties times `distances` times `angles`.
+        Pixels outside the `region` mask are zero.
 
     Raises
     ------
     IndexError
-        If channel_index is outside the region's channel axis.
+        If `channel_index` is outside the `region`'s channel axis.
     AssertionError
-        If glcm_feature_map rejects reserved forwarded arguments.
+        If `glcm_feature_map` rejects reserved forwarded arguments.
     ValueError
         If a requested property or GLCM window is invalid, as raised by
-        glcm_feature_map.
+        `glcm_feature_map`.
 
     Notes
     -----
-    The channel axis is expected in position -1. A channel axis is
-    always expected: if a region has a single channel, it still needs
-    an axis of size 1 in position -1.
+    The channel axis is expected in position `-1`. A channel axis is
+    always expected: if a `region` has a single channel, it still needs
+    an axis of size `1` in position `-1`.
 
-    By default, None is passed to graycomtx_kwargs. As a consequence,
-    the cropped channel image is rescaled to 8 intensity levels (0-7)
+    By default, `None` is passed to `graycomtx_kwargs`. As a consequence,
+    the cropped channel image is rescaled to `8` intensity levels (`0`-`7`)
     before calculating the GLCM. Refer to the documentation of
-    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    [`glcm_feature_map_ch`][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
     for more details.
 
     Examples
@@ -1145,145 +1145,145 @@ def parallel_glcm_feature_map(
 ) -> np.ndarray:
     """Compute a Haralick feature map for all labeled objects.
 
-    If the input image has multiple channels, the feature maps are
+    If the input `image` has multiple channels, the feature maps are
     computed for each channel independently. The function uses Dask to
     process each object and channel as a separate task.
 
-    Image must be 2D or 3D (multi-channel). For a 2D image, pass
-    channel_axis=None; the signature's default of -1 treats the last
-    image dimension as channels. If 'levels' is passed to
-    graycomtx_kwargs, the image must contain nonnegative integer values
-    below 'levels'. A time axis is not supported as a channel axis.
+    The `image` must be 2D or 3D (multi-channel). For a 2D `image`, pass
+    `channel_axis=None`; the signature's default of `-1` treats the last
+    `image` dimension as channels. If `levels` is passed to
+    `graycomtx_kwargs`, `image` must contain nonnegative integer values
+    below `levels`. A time axis is not supported as a channel axis.
 
-    label_image is assumed to have 0 as background and positive
+    `label_image` is assumed to have `0` as background and positive
     integers for label objects. Feature maps are only computed inside
-    the label objects. Pixels not belonging to any object have value 0
+    the label objects. Pixels not belonging to any object have value `0`
     in the output feature map. For each object pixel, a patch centered
-    on that pixel and of size window_shape is extracted. A gray-level
+    on that pixel and of size `window_shape` is extracted. A gray-level
     co-occurrence matrix (GLCM) is computed for the patch, and the
-    Haralick features indicated in props are stored at that pixel.
+    Haralick features indicated in `props` are stored at that pixel.
 
     Haralick features are based on
-    [skimage.feature.graycomatrix](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix).
+    [`skimage.feature.graycomatrix`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix).
     Properties are measured by
-    [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops];
-    see [skimage.feature.graycoprops](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
+    [ACID `graycoprops`][acid.feature_extraction.graycoprops_compiled.graycoprops];
+    see [`skimage.feature.graycoprops`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
     for property definitions and the
     [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
     for an illustration.
 
     In the output array, a channel axis is always added in position
-    -2, before the feature maps axis. The shape is (Y, X, C, FM),
-    where Y and X are the image height and width, C is the number of
-    channels, and FM is the number of properties times distances times
-    angles. The feature maps on the final axis are ordered by measured
+    `-2`, before the feature maps axis. The shape is `(Y, X, C, FM)`,
+    where `Y` and `X` are the `image` height and width, `C` is the number of
+    channels, and `FM` is the number of properties times `distances` times
+    `angles`. The feature maps on the final axis are ordered by measured
     property, then distance, then angle.
 
-    The image is padded before extracting patches, to allow feature
+    The `image` is padded before extracting patches, to allow feature
     map computation on borders. By default, the padding width is half
     of the window size in all dimensions. The padding behaviour can
-    be changed by passing arguments to pad_kwargs.
+    be changed by passing arguments to `pad_kwargs`.
 
     Parameters
     ----------
     image : numpy.ndarray
-        2D or 3D image for which to compute the Haralick feature map.
-        A 3D image must have two spatial dimensions and one channel
-        dimension. If 'levels' is supplied in graycomtx_kwargs, values
-        must be nonnegative integers below 'levels'.
+        2D or 3D `image` for which to compute the Haralick feature map.
+        A 3D `image` must have two spatial dimensions and one channel
+        dimension. If `levels` is supplied in `graycomtx_kwargs`, values
+        must be nonnegative integers below `levels`.
     label_image : numpy.ndarray
-        2D image indicating the objects/regions. Pixels with value 0
+        2D `label_image` indicating the objects/regions. Pixels with value `0`
         are background; positive integers indicate label objects.
-        Its shape must match the spatial shape of image.
+        Its shape must match the spatial shape of `image`.
     props : sequence of str
         Haralick properties to measure. Pass a nonempty sequence, such
-        as ['contrast']. Although the signature defaults to None and
-        accepts a string, None fails during result allocation and a
+        as [`'contrast'`]. Although the signature defaults to `None` and
+        accepts a string, `None` fails during result allocation and a
         string gives an incorrect feature-axis size.
     distances : sequence of int or float
         Distances to use for GLCM measurement. Pass a nonempty sequence,
-        such as [1]. The signature's None and scalar alternatives fail
+        such as `[1]`. The signature's `None` and scalar alternatives fail
         when the result shape is assembled.
     angles : sequence of int or float
         Angles in radians for GLCM measurement. Pass a nonempty
-        sequence, such as [0]. The signature's None and scalar
+        sequence, such as `[0]`. The signature's `None` and scalar
         alternatives fail when the result shape is assembled.
     channel_axis : int or None, optional
-        Axis of the input image corresponding to channels. If None,
-        the image is treated as single-channel and a channel axis of
-        length 1 is added to the output. Pass None for a 2D image.
-        Default: -1.
+        Axis of the input `image` corresponding to channels. If `None`,
+        `image` is treated as single-channel and a channel axis of
+        length `1` is added to the output. Pass `None` for a 2D `image`.
+        Default: `-1`.
     window_shape : int or tuple, optional
         Patch size for each GLCM calculation; passed to
-        glcm_feature_map_ch. Default: 11. If a window dimension is
+        `glcm_feature_map_ch`. Default: `11`. If a window dimension is
         smaller than the maximum distance, the downstream function
         prints a warning and still attempts the calculation.
     regionprops_kwargs : dict or None, optional
-        Additional arguments passed to skimage.measure.regionprops.
-        Default: {}.
+        Additional arguments passed to `skimage.measure.regionprops`.
+        Default: `{}`.
     daskbag_kwargs : dict or None, optional
-        Additional arguments passed to dask.bag.from_sequence.
-        Default: {'npartitions': 8}. The number of tasks is the number
+        Additional arguments passed to `dask.bag.from_sequence`.
+        Default: `{'npartitions': 8}`. The number of tasks is the number
         of objects times the number of channels.
     graycomtx_kwargs : dict or None, optional
-        Additional graycomatrix arguments passed to
-        glcm_feature_map_ch. If None, symmetric and normed default to
-        True, and each object's cropped channel image is quantized to
-        8 intensity levels. A supplied dictionary does not inherit
-        those symmetric and normed defaults. Pass distances and angles
+        Additional `graycomatrix` arguments passed to
+        `glcm_feature_map_ch`. If `None`, `symmetric` and `normed` default to
+        `True`, and each object's cropped channel `image` is quantized to
+        `8` intensity levels. A supplied dictionary does not inherit
+        those `symmetric` and `normed` defaults. Pass `distances` and `angles`
         through their dedicated arguments.
     pad_kwargs : dict or None, optional
-        Additional np.pad arguments passed to glcm_feature_map_ch.
-        If None, padding defaults to reflect mode.
+        Additional `np.pad` arguments passed to `glcm_feature_map_ch`.
+        If `None`, padding defaults to `reflect` mode.
     windows_kwargs : dict or None, optional
-        Additional view_as_windows arguments passed to
-        glcm_feature_map_ch. Default: None.
+        Additional `view_as_windows` arguments passed to
+        `glcm_feature_map_ch`. Default: `None`.
     zeros_kwargs : dict
-        Additional np.zeros arguments for allocating the output map;
-        pass a mapping such as {'dtype': float}. Although the
-        signature defaults to None, that value fails during output
+        Additional `np.zeros` arguments for allocating the output map;
+        pass a mapping such as `{'dtype': float}`. Although the
+        signature defaults to `None`, that value fails during output
         allocation. The same mapping is forwarded to each object map.
     glcm_concat_kwargs : dict or None, optional
-        Additional np.concatenate arguments for combining properties
-        within each object and channel; passed to glcm_feature_map_ch.
-        Default: None. 'axis' is reserved by the downstream function.
+        Additional `np.concatenate` arguments for combining properties
+        within each object and channel; passed to `glcm_feature_map_ch`.
+        Default: `None`. `axis` is reserved by the downstream function.
 
     Returns
     -------
     fmap : numpy.ndarray
-        Haralick feature map of shape (Y, X, C, FM). FM equals
-        len(props) * len(distances) * len(angles) for valid sequence
+        Haralick feature map of shape `(Y, X, C, FM)`. `FM` equals
+        `len(props) * len(distances) * len(angles)` for valid sequence
         inputs. The feature axis is last and the channel axis is
-        second to last, including for a 2D single-channel image.
+        second to last, including for a 2D single-channel `image`.
         Background pixels are zero. With no label objects, the result
         is a zero-filled map when the required arguments are supplied.
 
     Raises
     ------
     AssertionError
-        If channel_axis is neither an integer nor None, or if a
+        If `channel_axis` is neither an integer nor `None`, or if a
         downstream function rejects a reserved forwarded argument.
     TypeError
-        If props, distances, or angles is None; if distances or angles
-        is scalar; or if zeros_kwargs is None at output allocation.
+        If `props`, `distances`, or `angles` is `None`; if `distances` or `angles`
+        is scalar; or if `zeros_kwargs` is `None` at output allocation.
     ValueError
-        If regionprops, graycomatrix, or graycoprops rejects an input.
+        If `regionprops`, `graycomatrix`, or `graycoprops` rejects an input.
 
     Notes
     -----
-    By default, None is passed to graycomtx_kwargs downstream. Each
-    individual object bounding box is then rescaled to 8 intensity
-    levels (0-7). With multiple channels, each object's channel is
-    rescaled independently. Setting 'levels' avoids all intensity
-    rescaling and specifies the allowed gray levels, starting at 0.
-    For example, 'levels'=256 can retain uint8 values from 0 to 255;
-    'levels'=200 requires all input values to be below 200. Refer to
-    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    By default, `None` is passed to `graycomtx_kwargs` downstream. Each
+    individual object bounding box is then rescaled to `8` intensity
+    levels (`0`-`7`). With multiple channels, each object's channel is
+    rescaled independently. Setting `levels` avoids all intensity
+    rescaling and specifies the allowed gray levels, starting at `0`.
+    For example, `levels=256` can retain `uint8` values from `0` to `255`;
+    `levels=200` requires all input values to be below `200`. Refer to
+    [`glcm_feature_map_ch`][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
     for more details.
 
     A suggested Dask partition count is about four times the number
     of workers and about ten tasks per partition. For positive
-    n_tasks, the original guidance gives:
+    `n_tasks`, the original guidance gives:
 
     ```python
     npartitions = min(max(n_tasks // 10, n_workers * 4), n_tasks)
@@ -1408,44 +1408,44 @@ def parallel_glcm_feature_map(
 def haralick_compute_feature_count(kwargs, n_channels):
     """Get the number of feature functions computed by Haralick map helpers.
 
-    Count features for glcm_feature_map_ch, glcm_feature_map, and
-    parallel_glcm_feature_map. Use the result in combination with
-    dask.map_overlap.
+    Count features for `glcm_feature_map_ch`, `glcm_feature_map`, and
+    `parallel_glcm_feature_map`. Use the result in combination with
+    `dask.map_overlap`.
 
     Parameters
     ----------
     kwargs : dict
-        Contains arguments for a Haralick feature-map function. The keys props,
-        distances, and angles default to ['contrast'], [1], and [0]
-        when absent or None. Scalar strings and numbers are treated as
-        one-element lists. If channel_axis is absent or None, the
+        Contains arguments for a Haralick feature-map function. The keys `props`,
+        `distances`, and `angles` default to [`'contrast'`], `[1]`, and `[0]`
+        when absent or `None`. Scalar strings and numbers are treated as
+        one-element lists. If `channel_axis` is absent or `None`, the
         helper treats the image as single-channel; otherwise,
-        stack_channels defaults to True.
+        `stack_channels` defaults to `True`.
     n_channels : int
-        Specifies the number of image channels. Used only when channel_axis is not
-        None and stack_channels is False.
+        Specifies the number of image channels. Used only when `channel_axis` is not
+        `None` and `stack_channels` is `False`.
 
     Returns
     -------
     feature_count : int
         Counts properties times distances times angles per channel.
         When channels are flattened, this count is multiplied by
-        n_channels.
+        `n_channels`.
     channels_separate : bool or None
-        Indicates channel layout: None when channel_axis is absent or None;
-        True when channels stay separate; False when their features are
+        Indicates channel layout: `None` when `channel_axis` is absent or `None`;
+        `True` when channels stay separate; `False` when their features are
         flattened.
 
     Raises
     ------
     TypeError
-        Occurs if a non-scalar props, distances, or angles value is not
+        Occurs if a non-scalar `props`, `distances`, or `angles` value is not
         iterable, or if the feature count cannot be multiplied by
-        n_channels when channels are flattened.
+        `n_channels` when channels are flattened.
 
     Notes
     -----
-    Checks whether channel_axis is None but does not validate that it
+    Checks whether `channel_axis` is `None` but does not validate that it
     identifies a channel axis. Does not inspect
     an image or calculate any feature maps.
 
@@ -1489,7 +1489,7 @@ def haralick_prop_ch_map(
 ) -> dict:
     """Build a dictionary mapping Haralick feature-map indices to names.
 
-    Use the dictionary to rename columns of regionprops_table output
+    Use the dictionary to rename columns of `regionprops_table` output
     when measuring Haralick feature maps. Map each feature index to a
     property name and the positions of its distance and angle.
 
@@ -1497,29 +1497,29 @@ def haralick_prop_ch_map(
     ----------
     props : sequence of str
         Provide property names in feature-map order. Pass a sequence
-        such as ["contrast"]; a plain string is iterated character by
+        such as `["contrast"]`; a plain string is iterated character by
         character.
     distances : sequence
-        Provide distances in feature-map order. Use their positions,
+        Provide `distances` in feature-map order. Use their positions,
         rather than their values, in the mapped names.
     angles : sequence
-        Provide angles in feature-map order. Use their positions,
+        Provide `angles` in feature-map order. Use their positions,
         rather than their values, in the mapped names.
     sep : str, optional
         Separate the property, distance position, and angle position.
-        Default: "_".
+        Default: `"_"`.
 
     Returns
     -------
     output_dict : dict[int, str]
         Map each zero-based feature index to a name of the form
-        ``{property}{sep}{distance_index}{sep}{angle_index}``.
+        `{property}{sep}{distance_index}{sep}{angle_index}`.
         Advance indices in property, distance, then angle order.
 
     Raises
     ------
     TypeError
-        Occurs if props, distances, or angles is not iterable.
+        Occurs if `props`, `distances`, or `angles` is not iterable.
 
     Notes
     -----
@@ -1570,51 +1570,51 @@ def haralick_regionprops_channel(
 ) -> pd.DataFrame:
     """Measure region properties from Haralick feature maps and rename columns.
 
-    Treat image as a stack of feature maps on its last axis, ordered by
+    Treat `image` as a stack of feature maps on its last axis, ordered by
     measured property, then distance, then angle. Match this order to
     the output of
-    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch].
-    Use a two-dimensional label_image with the same spatial shape.
+    [`glcm_feature_map_ch`][acid.feature_extraction.measure_haralick.glcm_feature_map_ch].
+    Use a two-dimensional `label_image` with the same spatial shape.
 
     Use this function as a building block for multi-channel images:
     measure each channel independently, then merge the results. See
-    [measure_haralick_features][acid.feature_extraction.measure_haralick.measure_haralick_features]
+    [`measure_haralick_features`][acid.feature_extraction.measure_haralick.measure_haralick_features]
     for details.
 
     Parameters
     ----------
     image : numpy.ndarray
-        Supply a three-dimensional array of shape (Y, X, F), with
+        Supply a three-dimensional array of shape `(Y, X, F)`, with
         Haralick feature maps on the final axis. The function measures
         these maps; it does not calculate a GLCM or require integer
         intensity values.
     label_image : numpy.ndarray
-        Supply a two-dimensional label image of shape (Y, X). Use 0
+        Supply a two-dimensional `label_image` of shape `(Y, X)`. Use `0`
         for background and positive integers for regions to measure.
     props : sequence of str
         List property names in feature-map order. Match their count
-        with distances and angles to the size of the final image axis.
+        with `distances` and `angles` to the size of the final `image` axis.
     distances : sequence
-        List distances in feature-map order. Use positions rather than
+        List `distances` in feature-map order. Use positions rather than
         values when constructing column names.
     angles : sequence
-        List angles in feature-map order. Use positions rather than
+        List `angles` in feature-map order. Use positions rather than
         values when constructing column names.
     sep : str or None, optional
         Separate measurement, property, distance position, and angle
-        position in renamed columns. Default: "_". Use a value that
+        position in renamed columns. Default: `"_"`. Use a value that
         differs from the regionprops separator.
     regionprops_kwargs : dict or None, optional
-        Pass options to skimage.measure.regionprops_table. If None,
-        use properties ['label', 'intensity_mean', 'intensity_max',
-        'intensity_min', 'intensity_std'] and separator "-". If a
-        supplied mapping omits separator, insert "-"; a supplied
+        Pass options to `skimage.measure.regionprops_table`. If `None`,
+        use properties [`'label'`, `'intensity_mean'`, `'intensity_max'`,
+        `'intensity_min'`, `'intensity_std'`] and separator `"-"`. If a
+        supplied mapping omits separator, insert `"-"`; a supplied
         mapping does not inherit the default properties.
     suffix : str or None, optional
-        Append a suffix to renamed measurement columns using the
+        Append `suffix` to renamed measurement columns using the
         regionprops separator. Use it, for example, to add the channel
         index when measuring multi-channel images. Leave columns
-        without a regionprops separator, including label, unchanged.
+        without a regionprops separator, including `label`, unchanged.
 
     Returns
     -------
@@ -1622,15 +1622,15 @@ def haralick_regionprops_channel(
         Return one row per labeled region, with region properties
         measured on each feature map. Rename indexed measurement
         columns to include property and positional distance and angle
-        names, followed by suffix when supplied.
+        names, followed by `suffix` when supplied.
 
     Raises
     ------
     AssertionError
-        Occurs if sep equals the regionprops separator.
+        Occurs if `sep` equals the regionprops separator.
     ValueError
-        Occurs if regionprops_table rejects image or label_image, or
-        if a column suffix expected to be a feature index is not an
+        Occurs if `regionprops_table` rejects `image` or `label_image`, or
+        if a column `suffix` expected to be a feature index is not an
         integer.
     KeyError
         Occurs if an indexed column has no corresponding entry in the
@@ -1638,10 +1638,10 @@ def haralick_regionprops_channel(
 
     Notes
     -----
-    Keep the regionprops separator distinct from sep so indexed
+    Keep the regionprops separator distinct from `sep` so indexed
     columns can be split before renaming. Treat columns without the
     regionprops separator as non-indexed and leave them unchanged.
-    Avoid "_" as the regionprops separator when property names contain
+    Avoid `"_"` as the regionprops separator when property names contain
     underscores; the function prints a warning because splitting can
     truncate those property names.
 
@@ -1763,127 +1763,127 @@ def measure_haralick_features(
 ) -> pd.DataFrame:
     """Measure Haralick region properties for labeled objects.
 
-    Compute GLCM feature maps for each label object and image channel
-    with [parallel_glcm_feature_map][acid.feature_extraction.measure_haralick.parallel_glcm_feature_map].
-    Erode the label image to reduce border effects, measure region
+    Compute GLCM feature maps for each label object and `image` channel
+    with [`parallel_glcm_feature_map`][acid.feature_extraction.measure_haralick.parallel_glcm_feature_map].
+    Erode `label_image` to reduce border effects, measure region
     properties on each channel's feature maps within the eroded labels,
     and merge per-channel tables on label. Use Dask through the feature
     map computation.
 
-    Treat a 2D image as single-channel by passing channel_axis=None.
-    Treat a 3D image as two spatial dimensions and one channel axis.
-    Require label_image to match the spatial shape of image. Do not
-    use a time axis as channel_axis.
+    Treat a 2D `image` as single-channel by passing `channel_axis=None`.
+    Treat a 3D `image` as two spatial dimensions and one channel axis.
+    Require `label_image` to match the spatial shape of `image`. Do not
+    use a time axis as `channel_axis`.
 
     Parameters
     ----------
     image : numpy.ndarray
-        Supply a 2D grayscale or 3D multi-channel input image. When
-        'levels' is supplied in glcm_graycomtx_kwargs, supply
-        nonnegative integer values below 'levels'.
+        Supply a 2D grayscale or 3D multi-channel input `image`. When
+        `levels` is supplied in `glcm_graycomtx_kwargs`, supply
+        nonnegative integer values below `levels`.
     label_image : numpy.ndarray
-        Supply a 2D label image with 0 for background and positive
-        integers for objects. Match its shape to the spatial image
+        Supply a 2D `label_image` with `0` for background and positive
+        integers for objects. Match its shape to the spatial `image`
         dimensions.
     props : sequence of str
         List Haralick properties to measure. Pass a nonempty sequence,
-        such as ['contrast']. The signature's None default fails
+        such as [`'contrast'`]. The signature's `None` default fails
         downstream, and a plain string gives an incorrect feature
         axis size.
     distances : sequence of int or float
-        List pixel distances for GLCM measurement, such as [1].
-        Pass a nonempty sequence; the signature's None and scalar
+        List pixel `distances` for GLCM measurement, such as `[1]`.
+        Pass a nonempty sequence; the signature's `None` and scalar
         alternatives fail during feature-map allocation.
     angles : sequence of int or float
-        List angles in radians for GLCM measurement, such as [0].
-        Pass a nonempty sequence; the signature's None and scalar
+        List `angles` in radians for GLCM measurement, such as `[0]`.
+        Pass a nonempty sequence; the signature's `None` and scalar
         alternatives fail during feature-map allocation.
     channel_axis : int or None, optional
-        Identify the channel axis in a 3D image. Pass None for a 2D
-        image. Default: -1.
+        Identify the channel axis in a 3D `image`. Pass `None` for a 2D
+        `image`. Default: `-1`.
     window_shape : int or tuple, optional
-        Set the patch size used for each GLCM. Default: 11.
+        Set the patch size used for each GLCM. Default: `11`.
     regionprops_kwargs : dict or None, optional
-        Pass options to haralick_regionprops_channel and then
-        skimage.measure.regionprops_table. If None, use properties
-        ['label', 'intensity_mean', 'intensity_max', 'intensity_min',
-        'intensity_std'] and separator '-'. If supplied, include
-        'properties' and 'label' in that list. Use a regionprops
-        separator different from sep.
+        Pass options to `haralick_regionprops_channel` and then
+        `skimage.measure.regionprops_table`. If `None`, use properties
+        [`'label'`, `'intensity_mean'`, `'intensity_max'`, `'intensity_min'`,
+        `'intensity_std'`] and separator `'-'`. If supplied, include
+        `properties` and `label` in that list. Use a regionprops
+        separator different from `sep`.
     erosion_kwargs : dict or None, optional
-        Pass options to skimage.morphology.erosion for the whole
-        integer label image. Default: {'footprint': disk(9)}.
+        Pass options to `skimage.morphology.erosion` for the whole
+        integer `label_image`. Default: `{'footprint': disk(9)}`.
     merge_kwargs : dict or None, optional
-        Pass additional options to pandas.DataFrame.merge when
-        combining per-channel tables. Default: {}.
+        Pass additional options to `pandas.DataFrame.merge` when
+        combining per-channel tables. Default: `{}`.
     glcm_regionprops_kwargs : dict or None, optional
-        Pass regionprops options to parallel_glcm_feature_map.
-        Default: None.
+        Pass regionprops options to `parallel_glcm_feature_map`.
+        Default: `None`.
     glcm_daskbag_kwargs : dict or None, optional
-        Pass Dask bag options to parallel_glcm_feature_map.
-        Default: None, which gives {'npartitions': 8} downstream.
-        See parallel_glcm_feature_map for partition-sizing guidance.
+        Pass Dask bag options to `parallel_glcm_feature_map`.
+        Default: `None`, which gives `{'npartitions': 8}` downstream.
+        See `parallel_glcm_feature_map` for partition-sizing guidance.
     glcm_graycomtx_kwargs : dict or None, optional
-        Pass graycomatrix options to parallel_glcm_feature_map. If
-        None, each object bounding box is quantized to 8 intensity
-        levels (0-7), and symmetric and normed default to True.
-        Supplying 'levels' skips quantization. Pass distances and
-        angles through their dedicated arguments.
+        Pass `graycomatrix` options to `parallel_glcm_feature_map`. If
+        `None`, each object bounding box is quantized to `8` intensity
+        levels (`0`-`7`), and `symmetric` and `normed` default to `True`.
+        Supplying `levels` skips quantization. Pass `distances` and
+        `angles` through their dedicated arguments.
     glcm_pad_kwargs : dict or None, optional
-        Pass np.pad options to parallel_glcm_feature_map. Default:
-        None, which uses reflect padding downstream. Unless pad_width
+        Pass `np.pad` options to `parallel_glcm_feature_map`. Default:
+        `None`, which uses `reflect` padding downstream. Unless `pad_width`
         is supplied, pad each spatial dimension by half its window
         size on both sides.
     glcm_windows_kwargs : dict or None, optional
-        Pass view_as_windows options to parallel_glcm_feature_map.
-        Default: None.
+        Pass `view_as_windows` options to `parallel_glcm_feature_map`.
+        Default: `None`.
     glcm_zeros_kwargs : dict
-        Pass np.zeros options to parallel_glcm_feature_map, such as
-        {'dtype': float}. The signature's None default fails during
+        Pass `np.zeros` options to `parallel_glcm_feature_map`, such as
+        `{'dtype': float}`. The signature's `None` default fails during
         feature-map allocation.
     glcm_concat_kwargs : dict or None, optional
-        Pass np.concatenate options to parallel_glcm_feature_map for
-        combining properties at each pixel. Default: None. Reserve
-        'axis' for the downstream function.
+        Pass `np.concatenate` options to `parallel_glcm_feature_map` for
+        combining properties at each pixel. Default: `None`. Reserve
+        `axis` for the downstream function.
     erosion_warning : bool, optional
         Print a warning if erosion changes the count of unique label
-        values. Default: True.
+        values. Default: `True`.
     sep : str or None, optional
         Separate the region property, Haralick property, distance
-        index, and angle index in column names. Default: '_'.
+        index, and angle index in column names. Default: `'_'`.
 
     Returns
     -------
     haralick_measurements : pandas.DataFrame
         Return one row for each label retained after erosion. Include
-        'label' and region-property measurements on each feature map.
+        `label` and region-property measurements on each feature map.
         Use no channel suffix for a single channel; add a suffix for
         each retained channel when multiple channels are present.
         With more than two channels, the current merge retains only
-        channel 0 and the final channel.
+        channel `0` and the final channel.
 
     Raises
     ------
     AssertionError
-        Occurs if channel_axis is neither an integer nor None, a
-        supplied regionprops_kwargs lacks 'properties' or 'label',
+        Occurs if `channel_axis` is neither an integer nor `None`, a
+        supplied `regionprops_kwargs` lacks `properties` or `label`,
         or a downstream function rejects a separator or reserved
         argument.
     TypeError
-        Occurs if props, distances, or angles is None; if distances or
-        angles is scalar; or if glcm_zeros_kwargs is None.
+        Occurs if `props`, `distances`, or `angles` is `None`; if `distances` or
+        `angles` is scalar; or if `glcm_zeros_kwargs` is `None`.
     ValueError
-        Occurs if a GLCM input, property, image shape, or regionprops
+        Occurs if a GLCM input, property, `image` shape, or regionprops
         argument is rejected by a downstream function.
 
     Notes
     -----
     Build indexed measurement names as
-    {region_property}{sep}{haralick_property}{sep}{distance_index}
-    {sep}{angle_index}. Append the regionprops separator and channel
+    `{region_property}{sep}{haralick_property}{sep}{distance_index}{sep}{angle_index}`.
+    Append the regionprops separator and channel
     index only when multiple channels are present. For example,
-    intensity_mean_contrast_0_0-1 names the intensity mean of the
-    contrast map for the first distance and angle on channel 1.
+    `intensity_mean_contrast_0_0-1` names the intensity mean of the
+    contrast map for the first distance and angle on channel `1`.
     Use positional distance and angle indices rather than their
     values. For default regionprops settings, produce one label
     column and four intensity measurements per retained channel and
@@ -1894,16 +1894,16 @@ def measure_haralick_features(
     erosion.
 
     Rescale each individual object bounding box, and each channel
-    independently, to 8 levels when 'levels' is absent from
-    glcm_graycomtx_kwargs. Set 'levels' to skip rescaling; for a
-    uint8 image with values 0-255, use 'levels'=256 to retain the
+    independently, to `8` levels when `levels` is absent from
+    `glcm_graycomtx_kwargs`. Set `levels` to skip rescaling; for a
+    `uint8` `image` with values `0`-`255`, use `levels=256` to retain the
     original values. See
-    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    [`glcm_feature_map_ch`][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
     for details. Build GLCMs with
-    [skimage.feature.graycomatrix](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix)
+    [`skimage.feature.graycomatrix`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix)
     and measure properties with
-    [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops].
-    See [skimage.feature.graycoprops](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
+    [ACID `graycoprops`][acid.feature_extraction.graycoprops_compiled.graycoprops].
+    See [`skimage.feature.graycoprops`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
     for property definitions.
     See the [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
     for an illustration.
@@ -1912,13 +1912,13 @@ def measure_haralick_features(
     separately. Allow neighboring higher labels to change to lower
     labels under grayscale erosion. Omit objects that disappear after
     erosion from the returned table. Compare counts of unique label
-    values for erosion_warning; this check does not verify each label
+    values for `erosion_warning`; this check does not verify each label
     identity. Return an empty table with expected columns if no label
     objects are present and required arguments are supplied.
 
-    Retain only channel 0 and the final channel when more than two
+    Retain only channel `0` and the final channel when more than two
     channels are supplied, because each loop iteration merges its
-    channel with channel 0 and replaces the previous table. Avoid
+    channel with channel `0` and replaces the previous table. Avoid
     requesting non-intensity region properties in multi-channel calls:
     the function duplicates them across retained channels, and the
     merge can add pandas suffixes to those columns. Measure those

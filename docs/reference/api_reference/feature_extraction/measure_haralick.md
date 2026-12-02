@@ -42,6 +42,7 @@
 
 ::: acid.feature_extraction.measure_haralick.measure_haralick_image
     options:
+      docstring_style: numpy
       heading_level: 2
 
 ::: acid.feature_extraction.measure_haralick.name_column

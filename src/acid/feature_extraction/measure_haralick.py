@@ -186,111 +186,108 @@ def measure_haralick_image(
     graycomtx_kwargs: dict | None = None,
     sep: str | None = None,
 ) -> pd.Series:
-    """Measure GLCM texture properties across an entire two-dimensional image.
+    """Measure Haralick features on an entire two-dimensional image.
 
-    Build one GLCM for each requested distance and angle with scikit-image, then
-    calculate each property with ACID's compiled graycoprops function.
+    Build one gray-level co-occurrence matrix (GLCM) for each requested
+    distance and angle with skimage.feature.graycomatrix, then measure
+    properties with [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops].
+    See the [graycomatrix documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix),
+    the [scikit-image graycoprops property definitions](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops),
+    and the [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
+    for details.
 
-    !!! note "Historical notes (verbatim; may not describe current behavior)"
-        Measure haralick features on an entire image.
+    Require a 2D, single-channel image. By default, rescale the image
+    to 8 intensity levels (0-7) before calculating the GLCM. Clip
+    values at the 1st and 99th percentiles before quantization.
+    Supply 'levels' in graycomtx_kwargs to avoid rescaling and use
+    the original pixel values. For example, set 'levels' to 256 for
+    an image with integer pixel values in the range 0-255. Treat 0
+    as the lowest intensity value; 'levels' specifies the number
+    of gray levels starting from 0.
 
-        Measurements are based on skimage.feature.graycomatrix and skimage.feature.graycoprops (see their documentation for details
-        https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
-        https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops
-        https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html).
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Supply the 2D image for which to compute Haralick features.
+        When 'levels' is supplied in graycomtx_kwargs, supply
+        nonnegative integer values below 'levels'.
+    prop : str, sequence of str, or None, optional
+        Specify one Haralick feature or a sequence of features to
+        measure. Default: ['contrast', 'dissimilarity',
+        'homogeneity', 'energy', 'correlation', 'ASM', 'mean',
+        'variance', 'std', 'entropy']. Avoid relying on the compiled
+        entropy calculation for some inputs because it is unreliable.
+    distances : int, float, tuple, list, sequence, or None, optional
+        Specify one distance or a sequence of distances for GLCM
+        measurement. Default: [1].
+    angles : int, float, tuple, list, sequence, or None, optional
+        Specify one angle or a sequence of angles in radians for GLCM
+        measurement. Default: [0].
+    graycomtx_kwargs : dict or None, optional
+        Pass additional arguments to graycomatrix. If None, use
+        symmetric=True and normed=True. When 'levels' is absent,
+        quantize the image to 8 levels and pass levels=8.
+        Supplying 'levels' skips quantization; a supplied mapping
+        does not inherit the symmetric or normed defaults. Pass
+        distances and angles through their dedicated arguments.
+    sep : str or None, optional
+        Separate components in measurement names. Default: '_'.
 
-        Image must be 2D (as a corollary, the image is single channel). If 'levels' is
-        passed to graycomtx_kwargs, only integer typed input images are supported and only
-        positive valued images are supported.
+    Returns
+    -------
+    haralick_measurements : pandas.Series
+        Return Haralick measurements as values and measurement names
+        as the index. Order entries by property, distance, then angle.
+        Use positional distance and angle indices in names when
+        multiple values are requested, rather than the values
+        themselves.
 
-        Returns a pandas Series with haralick measurements.
+    Raises
+    ------
+    AssertionError
+        Occurs if distances or angles is also supplied in
+        graycomtx_kwargs.
+    ValueError
+        Occurs if graycomatrix rejects the image or levels, if
+        graycoprops rejects a property, or if no properties are
+        requested.
 
-        NOTE: by default, the image is rescaled to 8 intensity levels (0-7) before calculating the GLCM. To change this behaviour,
-        set pass the 'levels' argument in graycomtx_kwargs. For example, if an image
-        has pixel values in the range 0-255, setting 'levels' to 256 in graycomtx_kwargs
-        will avoid rescaling and use the original pixel values for GLCM calculation.
-        Note that 0 is always assumed to be the lowest intensity value and that no
-        rescaling is performed if 'levels' is specified. 'levels' is simply the number of
-        intensity levels used for GLCM calculation, starting from 0.
-        The "levels" argument is passed to graycomatrix, ref to the documentation
-        for additional details (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix).
+    Notes
+    -----
+    Build measurement names from the property and positional distance
+    and angle indices. Join these components with `sep` (default `_`)
+    when indices are needed. Using indices keeps distance and angle
+    values, including decimal points, out of the Series index:
 
-        Inputs:
-        - image: 2D numpy array. The input image for which the haralick features have to be computed.
-        If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-        positive valued images are supported.
+    - Use the property name alone for one distance and one angle.
+    - Append the distance index for multiple distances and one angle.
+    - Append 0 and the angle index for one distance and multiple angles.
+    - Append both indices for multiple distances and angles.
 
-        - prop: str, list of str or None. Single haralick feature (if str) or list of haralick features (if list) to measure. Optional.
-        Default: ['contrast', 'dissimilarity', 'homogeneity', 'energy', 'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'])
+    Require normed=True in graycomtx_kwargs for reliable mean,
+    variance, and std measurements. Use the compiled entropy
+    property with caution because it can produce incorrect results
+    or raise an error for some inputs.
 
-        - distances: int, float, tuple, list, sequence or None. The distance (if int or float) or list of distances to use for haralick
-        features measurement. Optional. Default: [1].
-
-        - angles: int, float, tuple, list, sequence or None. The angle (if int or float) or list of angles to use for haralick
-        features measurement. Optional. Default: [0].
-
-        - graycomtx_kwargs: dict or None. Additional arguments to pass to graycomatrix. Optional. Default: {'levels':8,'symmetric':True,'normed':True})
-        NOTE: 'distances' and 'angles' can't be passed here, use the dedicated arguments instead.
-
-        - sep: str or None. The separator to use for column names. Optional. Default: '_'.
-
-        Outputs:
-        - haralick_measurements: pandas Series. Series with haralick measurements as values and measurement names as index. Measurements
-        per each distance and angle are included. The name of the measurements follow the pattern: {property}{sep}{distance_index}{sep}{angle_index}.
-        As a consequence, neither distance nor angle values are included in the measurement names, only their index in the list of distances/angles.
-        This is done to avoid problems with special characters or float numbers in column names. Note that when only one distance or angle is
-        used, their index is still indicated, as 0, in the measurement name.
-
-    Args:
-        image: Two-dimensional grayscale image. If levels is supplied in
-            graycomtx_kwargs, values must be nonnegative integers below levels.
-        prop: Property name or sequence of names. By default, computes contrast,
-            dissimilarity, homogeneity, energy, correlation, ASM, mean, variance,
-            std, and entropy. The compiled entropy calculation is unreliable.
-        distances: Distance or sequence of distances passed to graycomatrix.
-            Defaults to [1].
-        angles: Angle or sequence of angles in radians passed to graycomatrix.
-            Defaults to [0].
-        graycomtx_kwargs: Extra graycomatrix arguments. When None, symmetric and
-            normed are True. If levels is absent, clip the image at its 1st and
-            99th percentiles, quantize it to levels 0 through 7, and use levels=8.
-            Supplying levels skips this quantization; for an 8-bit image with
-            values from 0 to 255, levels=256 uses the original values. A
-            supplied mapping does not inherit the symmetric or normed defaults.
-            Pass distances and angles through their dedicated arguments.
-            Mean, variance, and std require normed=True for reliable results.
-        sep: Separator used in measurement names. Defaults to "_".
-
-    Returns:
-        A pandas Series of measurements in property, distance, then angle order.
-
-    Raises:
-        AssertionError: If distances or angles are also in graycomtx_kwargs.
-        ValueError: If graycomatrix rejects the image or levels, or graycoprops
-            rejects a property.
-
-    Notes:
-        Measurement names use positional indices rather than distance or angle
-        values. Components are joined with sep to avoid float values and special
-        characters in the index:
-
-        - One distance and one angle: property name alone.
-        - Multiple distances and one angle: property and distance index.
-        - One distance and multiple angles: property, 0, and angle index.
-        - Multiple distances and angles: property, distance index, and angle index.
-
-        The GLCM is built with [scikit-image graycomatrix](https://scikit-image.org/docs/0.26.x/api/skimage.feature.html#skimage.feature.graycomatrix), while properties are evaluated with [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops]. See [scikit-image graycoprops](https://scikit-image.org/docs/0.26.x/api/skimage.feature.html#skimage.feature.graycoprops) for property definitions and the [GLCM texture example](https://scikit-image.org/docs/0.26.x/auto_examples/features_detection/plot_glcm.html) for an illustration.
-
-    Examples:
-        >>> from acid.feature_extraction.measure_haralick import measure_haralick_image
-        >>> import numpy as np
-        >>> image = np.array([[0, 1], [0, 1]], dtype=np.uint8)
-        >>> result = measure_haralick_image(
-        ...     image, prop="contrast",
-        ...     graycomtx_kwargs={"levels": 2, "symmetric": True, "normed": True},
-        ... )
-        >>> float(result["contrast"])
-        1.0
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_haralick import (
+    ...     measure_haralick_image,
+    ... )
+    >>> image = np.array([[0, 1], [0, 1]], dtype=np.uint8)
+    >>> result = measure_haralick_image(
+    ...     image, prop="contrast",
+    ...     graycomtx_kwargs={"levels": 2, "symmetric": True, "normed": True},
+    ... )
+    >>> float(result["contrast"])
+    1.0
+    >>> indexed = measure_haralick_image(
+    ...     image, prop="contrast", angles=[0, np.pi / 2],
+    ...     graycomtx_kwargs={"levels": 2, "symmetric": True, "normed": True},
+    ... )
+    >>> indexed.index.tolist()
+    ['contrast_0_0', 'contrast_0_1']
     """
     # set default properties
     if prop is None:

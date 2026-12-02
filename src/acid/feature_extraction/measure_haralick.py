@@ -141,6 +141,7 @@ def name_column(
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import name_column
     >>> name_column("contrast", suffix="0")
     'contrast_0'
     >>> name_column("contrast", prefix="cell", suffix="0")
@@ -281,6 +282,7 @@ def measure_haralick_image(
         The GLCM is built with [scikit-image graycomatrix](https://scikit-image.org/docs/0.26.x/api/skimage.feature.html#skimage.feature.graycomatrix), while properties are evaluated with [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops]. See [scikit-image graycoprops](https://scikit-image.org/docs/0.26.x/api/skimage.feature.html#skimage.feature.graycoprops) for property definitions and the [GLCM texture example](https://scikit-image.org/docs/0.26.x/auto_examples/features_detection/plot_glcm.html) for an illustration.
 
     Examples:
+        >>> from acid.feature_extraction.measure_haralick import measure_haralick_image
         >>> import numpy as np
         >>> image = np.array([[0, 1], [0, 1]], dtype=np.uint8)
         >>> result = measure_haralick_image(
@@ -565,6 +567,7 @@ def glcm_feature_map_ch(
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import glcm_feature_map_ch
     >>> import numpy as np
     >>> image = np.array([[0, 1, 0], [0, 1, 0], [0, 1, 0]], dtype=np.uint8)
     >>> mask = np.zeros_like(image, dtype=bool)
@@ -880,6 +883,7 @@ def glcm_feature_map(
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import glcm_feature_map
     >>> import numpy as np
     >>> image = np.zeros((3, 3, 2), dtype=np.uint8)
     >>> image[1, :, :] = 1
@@ -1084,6 +1088,7 @@ def glcm_object(
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import glcm_object
     >>> import numpy as np
     >>> from skimage.measure import regionprops
     >>> image = np.zeros((3, 3, 1), dtype=np.uint8)
@@ -1289,6 +1294,7 @@ def parallel_glcm_feature_map(
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import parallel_glcm_feature_map
     >>> import dask
     >>> import numpy as np
     >>> image = np.array([[0, 1, 0], [0, 1, 0], [0, 1, 0]], dtype=np.uint8)
@@ -1448,6 +1454,9 @@ def haralick_compute_feature_count(kwargs, n_channels):
 
     Examples
     --------
+    >>> from acid.feature_extraction.measure_haralick import (
+    ...     haralick_compute_feature_count,
+    ... )
     >>> haralick_compute_feature_count({}, n_channels=2)
     (1, None)
     >>> options = {
@@ -1481,8 +1490,54 @@ def haralick_compute_feature_count(kwargs, n_channels):
 def haralick_prop_ch_map(
     props: Sequence, distances: Sequence, angles: Sequence, sep: str = "_"
 ) -> dict:
-    """Builds a dictionary mapping the haralick feature map channel index to the corresponding property, distance and angle.
-    This is useful for renaming the columns of regionprops_table output when measuring haralick feature maps.
+    """Build a dictionary mapping Haralick feature-map indices to names.
+
+    Use the dictionary to rename columns of regionprops_table output
+    when measuring Haralick feature maps. Map each feature index to a
+    property name and the positions of its distance and angle.
+
+    Parameters
+    ----------
+    props : sequence of str
+        Provide property names in feature-map order. Pass a sequence
+        such as ["contrast"]; a plain string is iterated character by
+        character.
+    distances : sequence
+        Provide distances in feature-map order. Use their positions,
+        rather than their values, in the mapped names.
+    angles : sequence
+        Provide angles in feature-map order. Use their positions,
+        rather than their values, in the mapped names.
+    sep : str, optional
+        Separate the property, distance position, and angle position.
+        Default: "_".
+
+    Returns
+    -------
+    output_dict : dict[int, str]
+        Map each zero-based feature index to a name of the form
+        ``{property}{sep}{distance_index}{sep}{angle_index}``.
+        Advance indices in property, distance, then angle order.
+
+    Raises
+    ------
+    TypeError
+        Occurs if props, distances, or angles is not iterable.
+
+    Notes
+    -----
+    Include distance and angle positions even when each sequence has
+    only one element. Use positions instead of values to avoid float
+    numbers or special characters in column names. Return an empty
+    dictionary if any of the three sequences is empty.
+
+    Examples
+    --------
+    >>> from acid.feature_extraction.measure_haralick import haralick_prop_ch_map
+    >>> haralick_prop_ch_map(["contrast"], [1, 2], [0])
+    {0: 'contrast_0_0', 1: 'contrast_1_0'}
+    >>> haralick_prop_ch_map(["energy"], [3], [0], sep="-")
+    {0: 'energy-0-0'}
     """
     # Initialize the output dictionary, to be updated
     output_dict = {}
@@ -1516,34 +1571,97 @@ def haralick_regionprops_channel(
     regionprops_kwargs: dict | None = None,
     suffix: str | None = None,
 ) -> pd.DataFrame:
-    """Computes regionprops_table for a a stack of haralick feature maps and renames the columns of the
-    output table appropriately.
+    """Measure region properties from Haralick feature maps and rename columns.
 
-    Feature maps are assumed to be stacked on the last dimension (position -1) of image, in the following order:
-    - measured property
-        - distances
-            - angles.
+    Treat image as a stack of feature maps on its last axis, ordered by
+    measured property, then distance, then angle. Match this order to
+    the output of
+    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch].
+    Use a two-dimensional label_image with the same spatial shape.
 
-    This order is the same as the one produced by glcm_feature_map_ch.
+    Use this function as a building block for multi-channel images:
+    measure each channel independently, then merge the results. See
+    [measure_haralick_features][acid.feature_extraction.measure_haralick.measure_haralick_features]
+    for details.
 
-    Image must be 2D grayscale image, with and extra dimension in position -1 containing the haralick feature maps.
-    If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-    positive valued images are supported.
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Supply a three-dimensional array of shape (Y, X, F), with
+        Haralick feature maps on the final axis. The function measures
+        these maps; it does not calculate a GLCM or require integer
+        intensity values.
+    label_image : numpy.ndarray
+        Supply a two-dimensional label image of shape (Y, X). Use 0
+        for background and positive integers for regions to measure.
+    props : sequence of str
+        List property names in feature-map order. Match their count
+        with distances and angles to the size of the final image axis.
+    distances : sequence
+        List distances in feature-map order. Use positions rather than
+        values when constructing column names.
+    angles : sequence
+        List angles in feature-map order. Use positions rather than
+        values when constructing column names.
+    sep : str or None, optional
+        Separate measurement, property, distance position, and angle
+        position in renamed columns. Default: "_". Use a value that
+        differs from the regionprops separator.
+    regionprops_kwargs : dict or None, optional
+        Pass options to skimage.measure.regionprops_table. If None,
+        use properties ['label', 'intensity_mean', 'intensity_max',
+        'intensity_min', 'intensity_std'] and separator "-". If a
+        supplied mapping omits separator, insert "-"; a supplied
+        mapping does not inherit the default properties.
+    suffix : str or None, optional
+        Append a suffix to renamed measurement columns using the
+        regionprops separator. Use it, for example, to add the channel
+        index when measuring multi-channel images. Leave columns
+        without a regionprops separator, including label, unchanged.
 
-    Label_image must have the same shape of image excluding the last dimension (i.e. the haralick feature maps dimension).
+    Returns
+    -------
+    haralick_measurement : pandas.DataFrame
+        Return one row per labeled region, with region properties
+        measured on each feature map. Rename indexed measurement
+        columns to include property and positional distance and angle
+        names, followed by suffix when supplied.
 
-    regionprops_kwargs must contain 'separator'.
+    Raises
+    ------
+    AssertionError
+        Occurs if sep equals the regionprops separator.
+    ValueError
+        Occurs if regionprops_table rejects image or label_image, or
+        if a column suffix expected to be a feature index is not an
+        integer.
+    KeyError
+        Occurs if an indexed column has no corresponding entry in the
+        property-distance-angle map.
 
-    regionprops_kwargs must contain 'properties':'label'
+    Notes
+    -----
+    Keep the regionprops separator distinct from sep so indexed
+    columns can be split before renaming. Treat columns without the
+    regionprops separator as non-indexed and leave them unchanged.
+    Avoid "_" as the regionprops separator when property names contain
+    underscores; the function prints a warning because splitting can
+    truncate those property names.
 
-    suffix: if provided, is added at the end of each column name using regionprops_kwargs 'separator' as separator. This is meant
-    to be used for adding the channel index as suffix when measuring haralick features on multi-channel images.
-
-    === === ===
-    This function is meant to be the building block for measuring haralick features on multi-channel images,
-    by measuring haralick features per each channel independently and then merging the results.
-    See measure_haralick_features (below) for details.
-    === === ===
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_haralick import (
+    ...     haralick_regionprops_channel,
+    ... )
+    >>> feature_maps = np.array([[[1.0], [2.0]], [[3.0], [4.0]]])
+    >>> labels = np.ones((2, 2), dtype=np.uint8)
+    >>> table = haralick_regionprops_channel(
+    ...     feature_maps, labels, props=["contrast"], distances=[1],
+    ...     angles=[0], suffix="0",
+    ... )
+    >>> table[["label", "intensity_mean_contrast_0_0-0"]].to_dict("records")
+    [{'label': 1, 'intensity_mean_contrast_0_0-0': 2.5}]
     """
     # use defaults
     if sep is None:
@@ -1646,165 +1764,193 @@ def measure_haralick_features(
     erosion_warning: bool = True,
     sep: str | None = None,
 ) -> pd.DataFrame:
-    """Given an image (2D or 3D multi-channel) and a labelled image (2D, same shape as image excluding channel axis if present),
-    the function:
-    1) computes haralick feature maps per each label object of the labelled image and per each channel of the input image. This
-    is done by calling parallel_glcm_feature_map. Thus, per each channel, a feature map is computed per each
-    haralick property, distance and angle indicated in the input.
-    2) erodes the labelled image to avoid border effects in haralick feature maps.
-    3) measures region properties on the haralick feature maps within the eroded labelled image, per each channel independently.
-    4) merges the region properties measurements per each channel into a single dataframe.
+    """Measure Haralick region properties for labeled objects.
 
-    The function returns a pandas DataFrame. In this dataframe, the rows are individual label objects in label_image.
-    The columns are individual region properties measurements on each haralick feature map. As one feature map is computed
-    per each channel, and per each property, distance and angle indicated in the input, the number of columns is:
-    number_of_channel * number_of_property * number_of_distance * number_of_angle. An extra column 'label' is also present,
-    indicating the label of each object.
-    Column names are built as follows:
-    <regionprops measurement><sep><haralick property><sep><distance index><sep><angle index><regionprops separator><channel index>
-    where:
-    - <regionprops measurement> is the region property measured on the haralick feature map (e.g. intensity_mean, intensity_max, etc...)
-    - <sep> is the separator indicated in the input (default: '_')
-    - <haralick property> is the haralick property measured (e.g. contrast, dissimilarity, etc...)
-    - <distance index> is the index of the distance used for haralick measurement (e.g. 0 for the first distance in the input distances)
-    - <angle index> is the index of the angle used for haralick measurement (e.g. 0 for the first angle in the input angles)
-    - <regionprops separator> is the separator indicated in regionprops_kwargs (default: '-'). This is
-    only present if image has multiple channels.
-    - <channel index> is the index of the channel on which the haralick feature map has been computed (e.g. 0 for the
-    first channel). This is only present if image has multiple channels.
+    Compute GLCM feature maps for each label object and image channel
+    with [parallel_glcm_feature_map][acid.feature_extraction.measure_haralick.parallel_glcm_feature_map].
+    Erode the label image to reduce border effects, measure region
+    properties on each channel's feature maps within the eroded labels,
+    and merge per-channel tables on label. Use Dask through the feature
+    map computation.
 
-    Example column name: intensity_mean_contrast_0_0-1 (indicates intensity mean measured on the haralick contrast
-    feature map computed with distance 0 and angle 0, on channel 1 of the input image).
+    Treat a 2D image as single-channel by passing channel_axis=None.
+    Treat a 3D image as two spatial dimensions and one channel axis.
+    Require label_image to match the spatial shape of image. Do not
+    use a time axis as channel_axis.
 
-    NOTE: It is possible to calculate regionprops properties non-related to intensity (ref to skimage.measure.regionprops
-    https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops). These measurements (e.g. area, perimeter)
-    will be returned on multiple copies, one per each channel. This behaviour will be fixed in the future,
-    yet, for now, it is ignored as these measurements shouldn't be used in the context of this function.
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Supply a 2D grayscale or 3D multi-channel input image. When
+        'levels' is supplied in glcm_graycomtx_kwargs, supply
+        nonnegative integer values below 'levels'.
+    label_image : numpy.ndarray
+        Supply a 2D label image with 0 for background and positive
+        integers for objects. Match its shape to the spatial image
+        dimensions.
+    props : sequence of str
+        List Haralick properties to measure. Pass a nonempty sequence,
+        such as ['contrast']. The signature's None default fails
+        downstream, and a plain string gives an incorrect feature
+        axis size.
+    distances : sequence of int or float
+        List pixel distances for GLCM measurement, such as [1].
+        Pass a nonempty sequence; the signature's None and scalar
+        alternatives fail during feature-map allocation.
+    angles : sequence of int or float
+        List angles in radians for GLCM measurement, such as [0].
+        Pass a nonempty sequence; the signature's None and scalar
+        alternatives fail during feature-map allocation.
+    channel_axis : int or None, optional
+        Identify the channel axis in a 3D image. Pass None for a 2D
+        image. Default: -1.
+    window_shape : int or tuple, optional
+        Set the patch size used for each GLCM. Default: 11.
+    regionprops_kwargs : dict or None, optional
+        Pass options to haralick_regionprops_channel and then
+        skimage.measure.regionprops_table. If None, use properties
+        ['label', 'intensity_mean', 'intensity_max', 'intensity_min',
+        'intensity_std'] and separator '-'. If supplied, include
+        'properties' and 'label' in that list. Use a regionprops
+        separator different from sep.
+    erosion_kwargs : dict or None, optional
+        Pass options to skimage.morphology.erosion for the whole
+        integer label image. Default: {'footprint': disk(9)}.
+    merge_kwargs : dict or None, optional
+        Pass additional options to pandas.DataFrame.merge when
+        combining per-channel tables. Default: {}.
+    glcm_regionprops_kwargs : dict or None, optional
+        Pass regionprops options to parallel_glcm_feature_map.
+        Default: None.
+    glcm_daskbag_kwargs : dict or None, optional
+        Pass Dask bag options to parallel_glcm_feature_map.
+        Default: None, which gives {'npartitions': 8} downstream.
+        See parallel_glcm_feature_map for partition-sizing guidance.
+    glcm_graycomtx_kwargs : dict or None, optional
+        Pass graycomatrix options to parallel_glcm_feature_map. If
+        None, each object bounding box is quantized to 8 intensity
+        levels (0-7), and symmetric and normed default to True.
+        Supplying 'levels' skips quantization. Pass distances and
+        angles through their dedicated arguments.
+    glcm_pad_kwargs : dict or None, optional
+        Pass np.pad options to parallel_glcm_feature_map. Default:
+        None, which uses reflect padding downstream. Unless pad_width
+        is supplied, pad each spatial dimension by half its window
+        size on both sides.
+    glcm_windows_kwargs : dict or None, optional
+        Pass view_as_windows options to parallel_glcm_feature_map.
+        Default: None.
+    glcm_zeros_kwargs : dict
+        Pass np.zeros options to parallel_glcm_feature_map, such as
+        {'dtype': float}. The signature's None default fails during
+        feature-map allocation.
+    glcm_concat_kwargs : dict or None, optional
+        Pass np.concatenate options to parallel_glcm_feature_map for
+        combining properties at each pixel. Default: None. Reserve
+        'axis' for the downstream function.
+    erosion_warning : bool, optional
+        Print a warning if erosion changes the count of unique label
+        values. Default: True.
+    sep : str or None, optional
+        Separate the region property, Haralick property, distance
+        index, and angle index in column names. Default: '_'.
 
-    ===
-    === IMPORTANT NOTE ===
+    Returns
+    -------
+    haralick_measurements : pandas.DataFrame
+        Return one row for each label retained after erosion. Include
+        'label' and region-property measurements on each feature map.
+        Use no channel suffix for a single channel; add a suffix for
+        each retained channel when multiple channels are present.
+        With more than two channels, the current merge retains only
+        channel 0 and the final channel.
 
-    - The function calls parallel_glcm_feature_map to compute GLCM feature maps in parallel on the label objects and channels.
-    Thus, Dask is used for parallelization. See parallel_glcm_feature_map for more details.
+    Raises
+    ------
+    AssertionError
+        Occurs if channel_axis is neither an integer nor None, a
+        supplied regionprops_kwargs lacks 'properties' or 'label',
+        or a downstream function rejects a separator or reserved
+        argument.
+    TypeError
+        Occurs if props, distances, or angles is None; if distances or
+        angles is scalar; or if glcm_zeros_kwargs is None.
+    ValueError
+        Occurs if a GLCM input, property, image shape, or regionprops
+        argument is rejected by a downstream function.
 
-    - The function calls parallel_glcm_feature_map to compute GLCM feature maps. Therefore, GLCM feature maps are only computed
-    inside the label objects. Pixels not belonging to any object (i.e. background pixels) will have value 0 in the output
-    feature map. Ref to parallel_glcm_feature_map for more details.
+    Notes
+    -----
+    Build indexed measurement names as
+    {region_property}{sep}{haralick_property}{sep}{distance_index}
+    {sep}{angle_index}. Append the regionprops separator and channel
+    index only when multiple channels are present. For example,
+    intensity_mean_contrast_0_0-1 names the intensity mean of the
+    contrast map for the first distance and angle on channel 1.
+    Use positional distance and angle indices rather than their
+    values. For default regionprops settings, produce one label
+    column and four intensity measurements per retained channel and
+    feature map.
 
-    - Haralick features are based on skimage.feature.graycomatrix and skimage.feature.graycoprops (see their documentation for details
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops
-    https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html).
+    Leave background pixels at zero in the intermediate feature map;
+    compute feature maps only inside the original label objects before
+    erosion.
 
-    - By default, the individual object-bounding boxes are rescaled to 8
-    intensity levels (0-7) before calculating the GLCM.
-    This is the default behaviour of CellProfiler.
-    Ref to the documentation of parallel_glcm_feature_map and glcm_feature_map_ch for more details.
+    Rescale each individual object bounding box, and each channel
+    independently, to 8 levels when 'levels' is absent from
+    glcm_graycomtx_kwargs. Set 'levels' to skip rescaling; for a
+    uint8 image with values 0-255, use 'levels'=256 to retain the
+    original values. See
+    [glcm_feature_map_ch][acid.feature_extraction.measure_haralick.glcm_feature_map_ch]
+    for details. Build GLCMs with
+    [skimage.feature.graycomatrix](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycomatrix)
+    and measure properties with
+    [ACID graycoprops][acid.feature_extraction.graycoprops_compiled.graycoprops].
+    See [skimage.feature.graycoprops](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.graycoprops)
+    for property definitions.
+    See the [GLCM texture example](https://scikit-image.org/docs/0.25.x/auto_examples/features_detection/plot_glcm.html)
+    for an illustration.
 
-    - As label objects are eroded before measuring region properties on haralick feature maps, small objects could
-    disappear after erosion. In this case, no region properties will be measured for these objects and they will be
-    missing in the output dataframe. A warning is printed if any object disappears after erosion, unless erosion_warning
-    is set to False.
+    Erode the whole integer label array rather than each object mask
+    separately. Allow neighboring higher labels to change to lower
+    labels under grayscale erosion. Omit objects that disappear after
+    erosion from the returned table. Compare counts of unique label
+    values for erosion_warning; this check does not verify each label
+    identity. Return an empty table with expected columns if no label
+    objects are present and required arguments are supplied.
 
-    - If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-    positive valued images are supported.
-    ===
+    Retain only channel 0 and the final channel when more than two
+    channels are supplied, because each loop iteration merges its
+    channel with channel 0 and replaces the previous table. Avoid
+    requesting non-intensity region properties in multi-channel calls:
+    the function duplicates them across retained channels, and the
+    merge can add pandas suffixes to those columns. Measure those
+    properties separately if needed.
 
-
-    === === ===
-    Inputs:
-    - image: 2D (grayscale) or 3D (multi-channel) numpy array. The input image for which the haralick feature maps have to be computed.
-    If 'levels' is passed to graycomtx_kwargs, only integer typed input images are supported and only
-    positive valued images are supported.
-
-    - label_image: 2D numpy array. The labelled image indicating the objects/regions for which the haralick feature maps
-    have to be computed. Pixels with value 0 are considered background. Positive integers indicate label objects. Label_image
-    must be 2D and have the same shape of image if image is 2D, or the same shape of image excluding the channel axis if image
-    is 3D.
-
-    - props: str, sequence or None. Single haralick feature (if str) or list of haralick features (if list) to measure. Optional.
-    Default: 'contrast'.
-
-    - distances: int, float, tuple, list, sequence or None. The distance (if int or float) or list of distances to use for haralick
-    features measurement. Optional. Default: [1].
-
-    - angles: int, float, tuple, list, sequence or None. The angle (if int or float) or list of angles to use for haralick
-    features measurement. Optional. Default: [0].
-
-    - channel_axis: position of the channel axis in image. If image is 2D, channel_axis must be None. Optional. Default: -1.
-
-    - window_shape: int or tuple. The size of the patch to extract around each pixel for GLCM computation. If int, the same
-    size is used for all dimensions. Optional. Default: 11.
-
-    - regionprops_kwargs: dict or None. Additional arguments to pass to skimage.measure.regionprops_table for region properties extraction.
-    Optional. Default: {'properties':['label', 'intensity_mean', 'intensity_max', 'intensity_min', 'intensity_std'],'separator':'-'}.
-    NOTE: 1) regionprops_kwargs must contain 'properties':'label'. 2) if 'separator' is passed, it must be different from sep.
-    3) If 'separator' is passed and it is set to '_', a warning is printed as this can lead to wrong column names. Yet, the function will
-    still try to run.
-
-    - erosion_kwargs: dict or None. Additional arguments to pass to skimage.morphology.erosion for label image erosion.
-    Optional. Default: {'footprint':disk(9)}.
-
-    - merge_kwargs: dict or None. Additional arguments to pass to pd.merge for merging the region properties measurements
-    per each channel into a single dataframe. Optional. Default: {}.
-
-    - glcm_regionprops_kwargs: dict or None. Additional arguments to pass to the regionprops_kwargs argument of parallel_glcm_feature_map.
-    Optional. Default: {}.
-
-    - glcm_daskbag_kwargs: dict or None. Additional arguments to pass daskbag_kwargs argument of parallel_glcm_feature_map.
-    These properties are passed to dask.bag.from_sequence for Dask bag creation. Optional. Default: {'npartitions':8}.
-    NOTE: 'npartitions' can be adjusted depending on the number of workers and number of tasks (i.e. number of objects * number of channels).
-    A good rule of thumb is to have about 4× the number of workers as npartitions, and about 10 tasks per partition. Thus, a good value for
-    npartitions can be calculated as follows:
-
-    npartitions = min(
-                      max(n_tasks // 10, n_workers * 4),  # at least 4× workers, about 10 tasks per partition
-                      n_tasks                             # can't exceed total tasks
-                        )
-
-    - glcm_graycomtx_kwargs: dict or None. Additional arguments to pass to graycomtx_kwargs argument of parallel_glcm_feature_map.
-    These properties are passed to graycomatrix. Optional. Default: {'symmetric':True,'normed':True}.
-    NOTE: 'distances' and 'angles' can't be passed here, use the dedicated arguments instead.
-
-    - glcm_pad_kwargs: dict or None. Additional arguments to pass to pad_kwargs argument of parallel_glcm_feature_map.
-    These properties are passed to np.pad for image padding before patch extraction. Optional.
-    Default: {'mode':'reflect'}. NOTE: by default, the padding width is set to half of the window size in all dimensions.
-
-    - glcm_windows_kwargs: dict or None. Additional arguments to pass to window_shape argument of parallel_glcm_feature_map. These
-    properties are to window_shape passed skimage.util.shape.view_as_windows for patch extraction.
-    Optional. Default: {}.
-
-    - glcm_zeros_kwargs: dict or None. Additional arguments to pass zero_kwargs argument of parallel_glcm_feature_map.
-    These properties are passed to np.zeros for feature map array initialization. Optional.
-    Default: {'dtype':float}. NOTE: 'a' can't be passed here, as the shape of the array is hard coded.
-
-    - glcm_concat_kwargs: dict or None. Additional arguments to pass to concat_kwargs of of parallel_glcm_feature_map.
-    These properties are passed to np.concatenate for concatenating multiple haralick measurements
-    per pixel. Optional. Default: {}. NOTE: 'axis' can't be passed here, as it is hard coded to be in position 0.
-
-    - erosion_warning: bool. If True, a warning is printed if any label object disappears after erosion.
-    Optional. Default: True.
-
-    - sep: str or None. The separator to use when building the column names of the output dataframe. Optional. Default: '_'.
-
-
-    === === ===
-    Outputs:
-    - haralick_measurements: pandas DataFrame. The output dataframe containing the region properties measurements
-    on the haralick feature maps per each channel. Rows are individual label objects in label_image.
-    Columns are individual region properties measurements on each haralick feature map. As one feature map is computed
-    per each channel, and per each property, distance and angle indicated in the input, the number of columns is:
-    number_of_channel * number_of_property * number_of_distance * number_of_angle. An extra column 'label' is also present,
-    indicating the label of each object.
-
-
-    === === ===
-    The function has been tested on:
-    - single channel images (2D numpy arrays) with no label objects (i.e. label_image is all zeros), with one label object
-    and with multiple label objects.
-    - multi-channel images (3D numpy arrays) with no label objects (i.e. label_image is all zeros), with one label object
-    and with multiple label objects.
-
+    Examples
+    --------
+    >>> import dask
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_haralick import (
+    ...     measure_haralick_features,
+    ... )
+    >>> image = np.array([[0, 1, 0], [0, 1, 0], [0, 1, 0]], dtype=np.uint8)
+    >>> labels = np.ones((3, 3), dtype=np.uint8)
+    >>> with dask.config.set(scheduler="synchronous"):
+    ...     table = measure_haralick_features(
+    ...         image, labels, props=["contrast"], distances=[1], angles=[0],
+    ...         channel_axis=None, window_shape=3,
+    ...         erosion_kwargs={"footprint": np.ones((1, 1), dtype=bool)},
+    ...         glcm_graycomtx_kwargs={"levels": 2, "symmetric": True,
+    ...                                "normed": True},
+    ...         glcm_zeros_kwargs={"dtype": float},
+    ...         glcm_daskbag_kwargs={"npartitions": 1},
+    ...         erosion_warning=False,
+    ...     )
+    >>> table.shape
+    (1, 5)
+    >>> "intensity_mean_contrast_0_0" in table.columns
+    True
     """
     # Copy image and label
     original_image = image.copy()

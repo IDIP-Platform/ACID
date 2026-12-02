@@ -6,11 +6,19 @@
       members:
         - name_column
         - measure_haralick_image
-        - glcm_feature_map_ch
-        - glcm_feature_map
         - glcm_object
         - parallel_glcm_feature_map
         - haralick_compute_feature_count
         - haralick_prop_ch_map
         - haralick_regionprops_channel
         - measure_haralick_features
+
+::: acid.feature_extraction.measure_haralick.glcm_feature_map_ch
+    options:
+      docstring_style: numpy
+      heading_level: 2
+
+::: acid.feature_extraction.measure_haralick.glcm_feature_map
+    options:
+      docstring_style: numpy
+      heading_level: 2

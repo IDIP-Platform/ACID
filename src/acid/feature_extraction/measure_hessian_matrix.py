@@ -1,45 +1,172 @@
+"""Measure multiscale Hessian eigenvalues within labeled image objects.
+
+Use `MeasureHessianMatrix` to compute per-object statistics from Hessian
+eigenvalue images. The module also contains the deprecated
+`MeasureHessianMatrix.default_sigma_num` scale-count helper.
+"""
+
 import math
+import warnings
+from typing import Any
+
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from skimage.feature import multiscale_basic_features
-from skimage.morphology import erosion, disk
 from skimage.measure import regionprops_table
+from skimage.morphology import disk, erosion
 
 
 class MeasureHessianMatrix:
-    def __init__(self, image: np.array):
+    """Measure Hessian eigenvalue statistics for labeled image objects.
+
+    Store `image` by reference at construction. Call
+    `measure_obj_hessian_matrix_eigenval` with a label image to summarize
+    Hessian eigenvalues within labeled objects.
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Image to measure. Store the original array without copying or
+        validating its shape or axes.
+
+    Attributes
+    ----------
+    image : numpy.ndarray
+        Array supplied as `image` at construction.
+
+    Notes
+    -----
+    At each pixel, Hessian eigenvalues describe the curvature of the
+    Gaussian-smoothed image along principal directions. In two dimensions,
+    larger absolute values indicate stronger curvature. At a stationary
+    point, two negative eigenvalues indicate a local intensity maximum,
+    two positive eigenvalues indicate a minimum, and opposite signs indicate
+    a saddle. One dominant magnitude indicates stronger curvature along one
+    principal direction; similar magnitudes with the same sign can indicate
+    blob-like curvature. The measurements summarize these values over
+    labeled objects; they do not return the per-pixel eigenvalue images.
+
+    Feature computation converts each channel to floating point. Integer
+    images are scaled according to their dtype, while floating-point image
+    values retain their scale. Consequently, casting an integer image to a
+    floating-point dtype without rescaling can change the measurements.
+
+    The constructor does not interpret image axes. For multichannel images,
+    supply the channel axis through `axis` when calling
+    `measure_obj_hessian_matrix_eigenval`. The class does not detect time axes.
+
+    Examples
+    --------
+    Measure a labeled bright square after eroding its boundary:
+
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_hessian_matrix import (
+    ...     MeasureHessianMatrix,
+    ... )
+    >>> image = np.zeros((7, 7), dtype=float)
+    >>> image[2:5, 2:5] = 1.0
+    >>> label_image = np.zeros((7, 7), dtype=np.uint8)
+    >>> label_image[2:5, 2:5] = 1
+    >>> measurer = MeasureHessianMatrix(image)
+    >>> h_eigen_measurement = measurer.measure_obj_hessian_matrix_eigenval(
+    ...     label_image,
+    ...     num_sigma=1,
+    ...     erosion_kwargs={"footprint": np.ones((3, 3), dtype=bool)},
+    ...     mbf_kwargs={"workers": 1},
+    ... )
+    >>> h_eigen_measurement["label"].tolist()
+    [1]
+    >>> h_eigen_measurement.filter(like="intensity_mean").columns.tolist()
+    ['hessian_eigv_1_intensity_mean', 'hessian_eigv_2_intensity_mean']
+    """
+
+    def __init__(self, image: NDArray[np.generic]) -> None:
+        """Store `image` by reference without copying or validation."""
         self.image = image
 
-    # def default_sigma_num(x:float,y:float,factor:float) -> int:
-    #     """
-    #     Calculates the number of hessian matrix - transformed images which are returned by skimage.feature.multiscale_basic_features
-    #     (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.multiscale_basic_features) when None is passed
-    #     to num_sigma.
+    @staticmethod
+    def default_sigma_num(x: float, y: float, factor: float) -> float:
+        """Estimate a feature count from two scale bounds and a multiplier.
 
-    #     Inputs:
-    #     - x. float. The value passed to sigma_min in skimage.feature.multiscale_basic_features
-    #     - y. float. The value passed to sigma_max in skimage.feature.multiscale_basic_features
-    #     - factor. float. The number of dimensions of the image passed to skimage.feature.multiscale_basic_features
+        !!! warning "Deprecated"
+            This helper can give a different count from the computed
+            features and emits `DeprecationWarning` when called.
+            `measure_obj_hessian_matrix_eigenval` does not use this estimate;
+            when `num_sigma` is `None`, it derives the number of scales from
+            its computed feature array.
 
-    #     Ouptut: int. The number of hessian-matrix-eigenvalues calculated by skimage.feature.multiscale_basic_features for the input
-    #     image, when num_sigma=None. In other words, the number of 'texture' features which are calculated by
-    #     skimage.feature.multiscale_basic_features.
-    #     """
-    #     val= 1+ math.floor(math.log2(y/x))
-    #     if y<=2*x:
-    #         return 1*factor
-    #     return val*factor
+        Calculate `1 + floor(log2(y / x))` and multiply it by `factor`.
+        Return only `factor` when `y <= 2 * x`. The logarithm is evaluated
+        before this condition is checked.
+
+        Parameters
+        ----------
+        x : float
+            First scale bound. Must be nonzero and give a positive `y / x`.
+        y : float
+            Second scale bound.
+        factor : float
+            Multiplier applied to the estimated number of scales.
+
+        Returns
+        -------
+        scaled_sigma_count : float
+            Return `factor` when `y <= 2 * x`; otherwise, return
+            `factor * (1 + floor(log2(y / x)))`.
+
+        Raises
+        ------
+        ZeroDivisionError
+            Raise if `x` is zero.
+        ValueError
+            Raise if `y / x` is not positive.
+        OverflowError
+            Raise if the logarithm of `y / x` is infinite.
+
+        Notes
+        -----
+        In the original use, `x` and `y` represent `sigma_min` and
+        `sigma_max`, and `factor` is the number of spatial dimensions for
+        one image channel. This estimate does not inspect an image.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> from acid.feature_extraction.measure_hessian_matrix import (
+        ...     MeasureHessianMatrix,
+        ... )
+        >>> with warnings.catch_warnings(record=True) as caught:
+        ...     warnings.simplefilter("always", DeprecationWarning)
+        ...     scaled_sigma_count = MeasureHessianMatrix.default_sigma_num(
+        ...         1.0, 4.0, 2.0
+        ...     )
+        >>> scaled_sigma_count
+        6.0
+        >>> caught[0].category is DeprecationWarning
+        True
+        """
+        warnings.warn(
+            "MeasureHessianMatrix.default_sigma_num is deprecated; "
+            "its estimate may differ from the actual feature count.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        val = 1 + math.floor(math.log2(y / x))
+        if y <= 2 * x:
+            return 1 * factor
+        return val * factor
 
     def measure_obj_hessian_matrix_eigenval(
         self,
-        label_image: np.array,
+        label_image: NDArray[np.integer[Any]],
         sigma_min: float = 1,
         sigma_max: float = 1,
         num_sigma: int | None = None,
         axis: int | None = None,
-        mbf_kwargs: dict | None = None,
-        erosion_kwargs: dict | None = None,
-        regionprops_kwargs: dict | None = None,
+        mbf_kwargs: dict[str, Any] | None = None,
+        erosion_kwargs: dict[str, Any] | None = None,
+        regionprops_kwargs: dict[str, Any] | None = None,
         erosion_warning: bool = True,
         h_eigenval_position: int = -1,
         sep: str | None = None,
@@ -47,132 +174,140 @@ class MeasureHessianMatrix:
         """Measure Hessian eigenvalue statistics for labeled objects.
 
         Compute Hessian eigenvalue images from `self.image` at the requested
-        scales, erode `label_image`, and summarize each eigenvalue image
-        within the remaining labeled regions.
+        scales. Erode `label_image`, then measure each eigenvalue image within
+        the remaining labeled objects.
 
         Parameters
         ----------
         label_image : numpy.ndarray
-            Supply an integer label image with `0` for background and
-            positive values for objects. Match the spatial shape of
-            `self.image`, excluding the channel axis when `axis` is set.
+            Integer labels with `0` for background and positive values for
+            objects. Its shape must match the spatial shape of `self.image`,
+            excluding the channel axis when `axis` is set.
         sigma_min : float, optional
-            Set the smallest Gaussian scale passed to
-            `multiscale_basic_features`. Default: `1`.
+            Smallest Gaussian scale. Defaults to `1`.
         sigma_max : float, optional
-            Set the largest Gaussian scale passed to
-            `multiscale_basic_features`. Default: `1`.
+            Largest Gaussian scale. Defaults to `1`.
         num_sigma : int or None, optional
-            Set the number of scales between `sigma_min` and `sigma_max`.
-            With `None`, let `multiscale_basic_features` choose the count.
-            Default: `None`.
+            Number of scales between `sigma_min` and `sigma_max`. With
+            `None`, select the count automatically from those bounds.
+            Defaults to `None`.
         axis : int or None, optional
-            Identify the channel axis of `self.image`. With `None`, treat
-            every image axis as spatial. Default: `None`.
+            Channel axis in `self.image`. With `None`, treat every axis as
+            spatial. Defaults to `None`.
         mbf_kwargs : dict or None, optional
-            Pass additional keyword arguments to
-            `multiscale_basic_features`, such as `workers`. With `None`,
-            pass no extras. Do not include `image`, `sigma_min`,
-            `sigma_max`, `num_sigma`, `channel_axis`, `intensity`, `edges`,
-            or `texture`; the method supplies those arguments.
+            Extra settings for computing Hessian features. For example,
+            `{"workers": 1}` requests one worker. With `None`, use the
+            feature computation defaults. Do not include `image`,
+            `sigma_min`, `sigma_max`, `num_sigma`, `channel_axis`, `intensity`,
+            `edges`, or `texture` in this mapping; the method sets them.
         erosion_kwargs : dict or None, optional
-            Pass keyword arguments to `skimage.morphology.erosion` for
-            `label_image`. With `None`, use `{"footprint": disk(9)}`.
-            Supply a footprint matching the spatial dimensions for
-            non-2D images.
+            Settings for eroding `label_image`. With `None`, use
+            `{"footprint": disk(9)}`. For non-2D images, supply a footprint
+            with matching spatial dimensions or pass `{}` to use the erosion
+            function's default footprint.
         regionprops_kwargs : dict or None, optional
-            Pass keyword arguments to `skimage.measure.regionprops_table`.
-            With `None`, measure `label`, `intensity_mean`,
-            `intensity_max`, `intensity_min`, and `intensity_std`, using
-            `"-"` as the separator. When a supplied mapping lacks
-            `separator`, insert `"-"`. Use `extra_properties` here for
-            additional region measurements.
+            Settings for per-object measurements. With `None`, measure
+            `label`, `intensity_mean`, `intensity_max`, `intensity_min`, and
+            `intensity_std`, and use `"-"` to separate property names from
+            feature indices. If this mapping has no `separator`, insert
+            `"-"`. Use `extra_properties` to request additional measurements.
         erosion_warning : bool, optional
-            Print a warning if erosion changes the number of unique
-            label values. Default: `True`.
+            Print a warning when erosion changes the number of distinct
+            label values. Defaults to `True`.
         h_eigenval_position : int, optional
-            Keep the Hessian eigenvalue axis at `-1`. The method asserts
-            this value. Default: `-1`.
+            Position of the Hessian feature axis. Only `-1` is accepted.
+            Defaults to `-1`.
         sep : str or None, optional
-            Separate the Hessian, eigenvalue, property, and sigma parts
-            of output column names. With `None`, use `"_"`. Require a
-            different value from `regionprops_kwargs["separator"]`.
+            Separator between parts of generated Hessian column names. With
+            `None`, use `"_"`. It must differ from
+            `regionprops_kwargs["separator"]`.
 
         Returns
         -------
         h_eigen_measurement : pandas.DataFrame
-            Return one row per label retained after erosion. With the
-            default properties, include `label` and the mean, maximum,
-            minimum, and standard deviation of each eigenvalue image.
-            Name intensity columns with one-based eigenvalue numbers;
-            append zero-based sigma indices when multiple scales are
-            measured and zero-based channel indices when multiple
-            channels are present. For example, with the default
-            separators, use `hessian_eigv_1_intensity_mean_0-1` for the
-            first eigenvalue at the first scale in the second channel.
-            Leave columns without a regionprops separator unchanged.
+            One row per label retained after erosion. By default, columns
+            contain `label` and the mean, maximum, minimum, and standard
+            deviation for each Hessian eigenvalue image. Eigenvalue numbers
+            start at `1`. When multiple scales are computed, append a
+            zero-based scale index instead of a potentially fractional sigma
+            value. When multiple channels are present, append a zero-based
+            channel index after `regionprops_kwargs["separator"]` (default
+            `"-"`). For example,
+            `hessian_eigv_1_intensity_mean_0-1` identifies the mean of the
+            first eigenvalue at the first scale in the second channel when
+            both separators have their default values. Columns without a
+            feature index keep their original names.
 
         Raises
         ------
         AssertionError
-            Raise if `mbf_kwargs` contains a reserved argument, if
-            `h_eigenval_position` is not `-1`, if the two separators
-            match, or if the computed feature count is inconsistent.
+            `mbf_kwargs` contains a setting controlled by this method;
+            `h_eigenval_position` is not `-1`; the two separators match; or
+            the feature count is inconsistent.
         KeyError
-            Raise if a column suffix from `regionprops_table` does not
-            match a computed eigenvalue index.
+            An indexed measurement column does not match a computed Hessian
+            feature.
+        OverflowError
+            An invalid scale produces an infinite scale count, for example
+            `sigma_min=0` when `num_sigma` is `None`.
         RuntimeError
-            Propagate an erosion footprint whose dimensions do not
-            match `label_image`.
+            The erosion footprint has dimensions incompatible with
+            `label_image`.
         TypeError
-            Propagate unsupported keyword arguments forwarded through
-            `mbf_kwargs`, `erosion_kwargs`, or `regionprops_kwargs`.
+            A mapping contains an unsupported keyword argument.
         ValueError
-            Propagate invalid axes, image shapes, or scales rejected by
-            NumPy or scikit-image.
+            An axis, image shape, or scale is invalid.
 
         Notes
         -----
-        Request only Hessian texture features from
-        [`multiscale_basic_features`](https://scikit-image.org/docs/0.26.x/api/skimage.feature.html#skimage.feature.multiscale_basic_features)
-        by setting `intensity=False`, `edges=False`, and `texture=True`.
-        Measure their regional statistics with
-        [`regionprops_table`](https://scikit-image.org/docs/0.26.x/api/skimage.measure.html#skimage.measure.regionprops_table).
+        Only Hessian eigenvalue images are measured. Gaussian smoothing at
+        the selected scales precedes the Hessian calculation; small scales
+        can retain more image noise. The method erodes the integer
+        `label_image` directly before aggregation to reduce boundary
+        influence, especially at small scales. The default `disk(9)`
+        footprint is two-dimensional and can remove small objects.
+        `erosion_warning` compares the number of unique label values before
+        and after erosion; it does not compare the label identities.
 
-        Erode integer labels with the supplied footprint before measuring.
-        The default `disk(9)` footprint is two-dimensional and may remove
-        small objects. The `erosion_warning` check compares only the
-        counts of unique labels; it does not check label identities.
-
-        Treat any supplied `axis` as channels; the method does not detect
-        time axes. Avoid `"_"` as the regionprops `separator`: the method
-        prints a warning, and splitting column names on that value can
-        produce incorrect names. It also interprets any indexed
-        `regionprops_table` column as an eigenvalue measurement, so
-        multidimensional non-intensity properties may be misnamed or
-        raise `KeyError`.
+        The method treats `axis` as a channel axis and does not detect time
+        axes. Avoid `"_"` for `regionprops_kwargs["separator"]`: the method
+        prints a warning because it may misname columns. Indexed columns
+        from additional multidimensional properties may also be misnamed
+        or raise `KeyError`.
 
         Examples
         --------
+        Measure two labeled objects in two channels at two scales. The
+        intensity column names end with zero-based scale and channel indices:
+
         >>> import numpy as np
         >>> from acid.feature_extraction.measure_hessian_matrix import (
         ...     MeasureHessianMatrix,
         ... )
-        >>> image = np.arange(25, dtype=np.uint8).reshape(5, 5)
-        >>> label_image = np.ones((5, 5), dtype=np.uint8)
+        >>> base = np.arange(81, dtype=float).reshape(9, 9)
+        >>> image = np.stack((base, base.T), axis=-1)
+        >>> label_image = np.zeros((9, 9), dtype=np.uint8)
+        >>> label_image[1:4, 1:4] = 1
+        >>> label_image[5:8, 5:8] = 2
         >>> measurer = MeasureHessianMatrix(image)
         >>> h_eigen_measurement = measurer.measure_obj_hessian_matrix_eigenval(
         ...     label_image,
-        ...     num_sigma=1,
-        ...     erosion_kwargs={"footprint": np.ones((1, 1), dtype=bool)},
+        ...     sigma_min=1,
+        ...     sigma_max=2,
+        ...     num_sigma=2,
+        ...     axis=-1,
+        ...     erosion_kwargs={"footprint": np.ones((3, 3), dtype=bool)},
         ...     mbf_kwargs={"workers": 1},
         ... )
         >>> h_eigen_measurement.shape
-        (1, 9)
+        (2, 33)
         >>> h_eigen_measurement["label"].tolist()
-        [1]
-        >>> "hessian_eigv_1_intensity_mean" in h_eigen_measurement
-        True
+        [1, 2]
+        >>> mean_columns = h_eigen_measurement.filter(like="intensity_mean").columns
+        >>> len(mean_columns)
+        8
+        >>> mean_columns[0], mean_columns[-1]
+        ('hessian_eigv_1_intensity_mean_0-0', 'hessian_eigv_2_intensity_mean_1-1')
         """
         # use defaults
         if mbf_kwargs is None:
@@ -196,45 +331,45 @@ class MeasureHessianMatrix:
         if sep is None:
             sep = "_"
 
-        assert "image" not in mbf_kwargs, (
-            "image can't be passed to mbf_kwargs, as the image input to __init__ is used for processing"
-        )
-        assert "sigma_min" not in mbf_kwargs, (
-            "sigma_min can't be passed to mbf_kwargs, use sigma_min argument instead"
-        )
-        assert "sigma_max" not in mbf_kwargs, (
-            "sigma_max can't be passed to mbf_kwargs, use sigma_max argument instead"
-        )
-        assert "num_sigma" not in mbf_kwargs, (
-            "num_sigma can't be passed to mbf_kwargs, use num_sigma argument instead"
-        )
-        assert "channel_axis" not in mbf_kwargs, (
-            "channel_axis can't be passed to mbf_kwargs, use axis argument instead"
-        )
-        assert "intensity" not in mbf_kwargs, (
-            "intensity can't be passed to mbf_kwargs as it is set to be False. Hessian eigenvalues can't be properly extracted if True"
-        )
-        assert "edges" not in mbf_kwargs, (
-            "edges can't be passed to mbf_kwargs as it is set to be False. Hessian eigenvalues can't be properly extracted if True"
-        )
-        assert "texture" not in mbf_kwargs, (
-            "texture can't be passed to mbf_kwargs as it is set to be True. Hessian eigenvalues can't be extracted otherwise"
-        )
-        assert h_eigenval_position == -1, (
-            "for the best it could be checked, the eigenvalues of hessian matrix are added in the last dimension by skimage.feature.multiscale_basic_features"
-        )
+        assert (
+            "image" not in mbf_kwargs
+        ), "image can't be passed to mbf_kwargs, as the image input to __init__ is used for processing"
+        assert (
+            "sigma_min" not in mbf_kwargs
+        ), "sigma_min can't be passed to mbf_kwargs, use sigma_min argument instead"
+        assert (
+            "sigma_max" not in mbf_kwargs
+        ), "sigma_max can't be passed to mbf_kwargs, use sigma_max argument instead"
+        assert (
+            "num_sigma" not in mbf_kwargs
+        ), "num_sigma can't be passed to mbf_kwargs, use num_sigma argument instead"
+        assert (
+            "channel_axis" not in mbf_kwargs
+        ), "channel_axis can't be passed to mbf_kwargs, use axis argument instead"
+        assert (
+            "intensity" not in mbf_kwargs
+        ), "intensity can't be passed to mbf_kwargs as it is set to be False. Hessian eigenvalues can't be properly extracted if True"
+        assert (
+            "edges" not in mbf_kwargs
+        ), "edges can't be passed to mbf_kwargs as it is set to be False. Hessian eigenvalues can't be properly extracted if True"
+        assert (
+            "texture" not in mbf_kwargs
+        ), "texture can't be passed to mbf_kwargs as it is set to be True. Hessian eigenvalues can't be extracted otherwise"
+        assert (
+            h_eigenval_position == -1
+        ), "for the best it could be checked, the eigenvalues of hessian matrix are added in the last dimension by skimage.feature.multiscale_basic_features"
         if "separator" not in regionprops_kwargs:
-            assert sep != "-", (
-                "using '-' as sep can only be done together with passing a 'separator' different than '-' to regionprops_kwargs"
-            )
+            assert (
+                sep != "-"
+            ), "using '-' as sep can only be done together with passing a 'separator' different than '-' to regionprops_kwargs"
             regionprops_kwargs = (
                 regionprops_kwargs.copy()
             )  # to avoid modifying the input dictionary
             regionprops_kwargs["separator"] = "-"
         else:
-            assert regionprops_kwargs["separator"] != sep, (
-                "sep and regionprops's separator must be different"
-            )
+            assert (
+                regionprops_kwargs["separator"] != sep
+            ), "sep and regionprops's separator must be different"
             if regionprops_kwargs["separator"] == "_":
                 print(
                     "WARNING: using '_' as regionprops separator can lead to wrong column names"
@@ -308,7 +443,6 @@ class MeasureHessianMatrix:
         for ch in range(ch_number):
             for si_gma in range(computed_sigma):
                 for eigv in range(eigenv_number):
-                    # mapper[i]=f"hessian{eigv}eigen{eigv}{sep}{si_gma}{regionprops_kwargs['separator']}{ch}"
                     mapper[str(i)] = (eigv + 1, si_gma, ch)
                     i = i + 1
 
@@ -362,9 +496,7 @@ class MeasureHessianMatrix:
                     # if only 1 sigma was calculated
                     if computed_sigma == 1:
                         # only add eigenval order info to the column
-                        new_clm = (
-                            f"hessian{sep}eigv{sep}{clm_eigenv}{sep}{clm_split[0]}"
-                        )
+                        new_clm = f"hessian{sep}eigv{sep}{clm_eigenv}{sep}{clm_split[0]}"
 
                     # if more than 1 sigma was calculated
                     else:

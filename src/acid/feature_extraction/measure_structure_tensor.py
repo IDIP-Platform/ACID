@@ -7,8 +7,8 @@ smoothing scales and, when specified, image channels.
 import numpy as np
 import pandas as pd
 from skimage.feature import structure_tensor, structure_tensor_eigenvalues
-from skimage.morphology import disk, erosion
 from skimage.measure import regionprops_table
+from skimage.morphology import disk, erosion
 
 
 class MeasureStructureTensor:
@@ -70,14 +70,15 @@ class MeasureStructureTensor:
     Future refactoring may consolidate the single-image measurement helpers
     and `rename_columns`, and align scale parameters with `MeasureHessianMatrix`.
 
-    For implementation details, see the
-    [`structure_tensor` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor),
-    [`structure_tensor_eigenvalues` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues),
-    [`regionprops_table` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table),
-    and [`erosion` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
+    For implementation details, see:
+
+    - [`structure_tensor`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor)
+    - [`structure_tensor_eigenvalues`](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues)
+    - [`regionprops_table`](https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table)
+    - [`erosion`](https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion)
     """
 
-    def __init__(self, image: np.array):
+    def __init__(self, image: np.array) -> None:
         """Store the input image by reference."""
         self.image = image
 
@@ -447,7 +448,7 @@ class MeasureStructureTensor:
 
         # rename columns
         eigen_measurement = self.rename_columns(
-            eigen_measurement_i, prefix=f"str_tens_eigv_1", keep_column=("label")
+            eigen_measurement_i, prefix="str_tens_eigv_1", keep_column=("label")
         )
 
         # copy the measurement dataframe - NOTE: this is a step which can potentially be cleaned
@@ -675,7 +676,7 @@ class MeasureStructureTensor:
                     cl_name_mapper[cl] = (
                         f"{cl_name_split[0]}{eigen_ratio_kwargs['sep']}{eigenval_pair}"
                     )
-                except:
+                except (ValueError, IndexError, KeyError):
                     cl_name_mapper[cl] = cl
             else:
                 cl_name_mapper[cl] = cl
@@ -866,7 +867,7 @@ class MeasureStructureTensor:
                 # rename columns
                 eigen_measurement = self.rename_columns(
                     eigen_measurement_i,
-                    prefix=f"str_tens_eigv_1",
+                    prefix="str_tens_eigv_1",
                     suffix=f"{suffix}",
                     keep_column=("label"),
                     suf_sep=suf_sep,
@@ -1305,7 +1306,7 @@ class MeasureStructureTensor:
                             cl_name_mapper[cl] = (
                                 f"{cl_name_split[0]}_{eigenval_pair}{regionprops_kwargs['separator']}{suffix}"
                             )
-                        except:
+                        except (ValueError, IndexError):
                             # NOTE the difference with measure_object_anisotropy_single_image_sigma:
                             # 1) regionprops_kwargs['separator'] used to separate the suffix
                             cl_name_mapper[cl] = (
@@ -1383,9 +1384,9 @@ class MeasureStructureTensor:
     def generate_sigma_collection(
         self,
         image: np.array,
-        min_sigma: int | float | tuple | list | None = None,
-        max_sigma: int | float | tuple | list | None = None,
-        num_sigma: int | float | None = None,
+        min_sigma: float | tuple | list | None = None,
+        max_sigma: float | tuple | list | None = None,
+        num_sigma: float | None = None,
     ) -> list:
         """Generate spatial smoothing scales from optional bounds.
 
@@ -1464,12 +1465,12 @@ class MeasureStructureTensor:
         # if only min_sigma is provided
         elif min_sigma != None and max_sigma == None:
             # if a single value is provided
-            if isinstance(min_sigma, int) or isinstance(min_sigma, float):
+            if isinstance(min_sigma, (int, float)):
                 # use a tuple the same length of image shape and size min_sigma per each element, if no axis is provided
                 output_sigmas = [tuple([min_sigma for d in image.shape])]
 
             # if an iterable is provided, use it as it is
-            elif isinstance(min_sigma, list) or isinstance(min_sigma, tuple):
+            elif isinstance(min_sigma, (list, tuple)):
                 # make sure that size provided by min_sigma matches the number of sizes of image
                 assert len(min_sigma) == len(image.shape), (
                     "if the only parameter, min_sigma must have the same number of dimension of the image to process"
@@ -1483,12 +1484,12 @@ class MeasureStructureTensor:
         # if only max_sigma is provided
         elif min_sigma == None and max_sigma != None:
             # if a single value is provided
-            if isinstance(max_sigma, int) or isinstance(max_sigma, float):
+            if isinstance(max_sigma, (int, float)):
                 # use a tuple the same length of image shape and size min_sigma per each element, if no axis is provided
                 output_sigmas = [tuple([max_sigma for d in image.shape])]
 
             # if an iterable is provided, use it as it is
-            elif isinstance(max_sigma, list) or isinstance(max_sigma, tuple):
+            elif isinstance(max_sigma, (list, tuple)):
                 # make sure that size provided by max_sigma matches the number of sizes of image
                 assert len(max_sigma) == len(image.shape), (
                     "if the only parameter, max_sigma must have the same number of dimension of the image to process"
@@ -1503,11 +1504,11 @@ class MeasureStructureTensor:
         else:
             # make sure that min_sigma and max_sigma are both single values or both iterables
             assert (
-                (isinstance(min_sigma, int) or isinstance(min_sigma, float))
-                and (isinstance(max_sigma, int) or isinstance(max_sigma, float))
+                isinstance(min_sigma, (int, float))
+                and isinstance(max_sigma, (int, float))
             ) or (
-                (isinstance(min_sigma, list) or isinstance(min_sigma, tuple))
-                and (isinstance(max_sigma, list) or isinstance(max_sigma, tuple))
+                isinstance(min_sigma, (list, tuple))
+                and isinstance(max_sigma, (list, tuple))
             ), (
                 "min_sigma and max_sigma must either be both single numbers (int or float) or both iterables (tuple or list), but not mixed"
             )
@@ -1515,8 +1516,8 @@ class MeasureStructureTensor:
             # if no num_sigma is provided
             if num_sigma == None:
                 # if min_sigma and max_sigma are single numbers
-                if (isinstance(min_sigma, int) or isinstance(min_sigma, float)) and (
-                    isinstance(max_sigma, int) or isinstance(max_sigma, float)
+                if isinstance(min_sigma, (int, float)) and isinstance(
+                    max_sigma, (int, float)
                 ):
                     assert min_sigma < max_sigma, (
                         "min_sigma must be smaller than max_sigma"
@@ -1552,8 +1553,8 @@ class MeasureStructureTensor:
 
             else:
                 # if min_sigma and max_sigma are single numbers
-                if (isinstance(min_sigma, int) or isinstance(min_sigma, float)) and (
-                    isinstance(max_sigma, int) or isinstance(max_sigma, float)
+                if isinstance(min_sigma, (int, float)) and isinstance(
+                    max_sigma, (int, float)
                 ):
                     assert min_sigma < max_sigma, (
                         "min_sigma must be smaller than max_sigma"
@@ -1585,7 +1586,7 @@ class MeasureStructureTensor:
                     sigma_collection_i = []
 
                     # iterate through the dimensions of the image
-                    for i, d in enumerate(image.shape):
+                    for i, _ in enumerate(image.shape):
                         # ensure that per each dimension, min_sigma is smaller or equal to max_sigma
                         assert min_sigma[i] <= max_sigma[i], (
                             f"min_sigma must be equal or smaller than max_sigma at position {i}"
@@ -1597,7 +1598,9 @@ class MeasureStructureTensor:
                         )
 
                     # transpose the collection of sigma linspaces and transform it into a list of lists
-                    sigma_collection = list(map(list, zip(*sigma_collection_i)))
+                    sigma_collection = list(
+                        map(list, zip(*sigma_collection_i, strict=True))
+                    )
                     output_sigmas = sigma_collection
 
         return output_sigmas
@@ -1605,9 +1608,9 @@ class MeasureStructureTensor:
     def measure_obj_struct_tensor_eigenval(
         self,
         label_image: np.array,
-        min_sigma: int | float | tuple | list | None = None,
-        max_sigma: int | float | tuple | list | None = None,
-        num_sigma: int | float | None = None,
+        min_sigma: float | tuple | list | None = None,
+        max_sigma: float | tuple | list | None = None,
+        num_sigma: float | None = None,
         axis: int | None = None,
         struct_tens_kwargs: dict | None = None,
         erosion_kwargs: dict | None = None,
@@ -1967,9 +1970,9 @@ class MeasureStructureTensor:
     def measure_object_anisotropy(
         self,
         label_image: np.array,
-        min_sigma: int | float | tuple | list | None = None,
-        max_sigma: int | float | tuple | list | None = None,
-        num_sigma: int | float | None = None,
+        min_sigma: float | tuple | list | None = None,
+        max_sigma: float | tuple | list | None = None,
+        num_sigma: float | None = None,
         axis: int | None = None,
         erosion_kwargs: dict | None = None,
         regionprops_kwargs: dict | None = None,

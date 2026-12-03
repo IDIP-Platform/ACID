@@ -18,7 +18,7 @@
 | `acid/feature_extraction/measure_hessian_matrix.py` | Hybrid | 11 | Implemented |
 | `acid/feature_extraction/measure_intensity_correlation.py` | Google | 6 | Not implemented |
 | `acid/feature_extraction/measure_object_instensity.py` | Simple | 16 | Not implemented |
-| `acid/feature_extraction/measure_structure_tensor.py` | NumPy | 29 (0 docstring findings) | Implemented — issues 1–11, final two-agent review, and SciPy-style signatures verified |
+| `acid/feature_extraction/measure_structure_tensor.py` | NumPy | 0 | Implemented — issues 1–11, final two-agent review, and SciPy-style signatures verified |
 | `acid/feature_extraction/pipeline.py` | Google | 0 | Not implemented |
 | `acid/image_measurement/__init__.py` | Simple | 0 | Not implemented |
 | `acid/image_measurement/measure_glob_image_stat.py` | NumPy | 5 | Not implemented |

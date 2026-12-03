@@ -977,12 +977,15 @@ class MeasureStructureTensor:
             `properties` and `extra_properties`. Default: `None`, interpreted as
             `properties=['label', 'intensity_mean', 'intensity_max',
             'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
-            mapping must include `properties` containing `'label'`. With
-            `axis=None`, the single-image helper fills missing `separator` with
-            `'-'` and prints a message for `'_'`. With a channel axis, supply
-            `separator` explicitly; that branch does not validate these options
-            or fill missing keys. A supplied mapping does not inherit default
-            properties. Avoid `'_'`, which can make column names ambiguous.
+            mapping must include `properties` containing `'label'` when
+            `axis=None`; the single-image helper fills missing `separator` with
+            `'-'` and prints a message for `'_'`. With a channel axis, omitted
+            `properties` uses the table function's defaults (`'label'` and `'bbox'`)
+            rather than ACID's intensity measurements. Include `'label'` in any
+            supplied `properties` to support channel merges. Supply `separator`
+            explicitly in a multichannel mapping; that branch does not validate
+            these options or fill missing keys. Avoid `'_'`, which can make
+            column names ambiguous.
         eigen_ratio_kwargs : dict or None, optional
             Keyword arguments for `structure_tensor_eigenval_ratio`. Pass tensor
             options as `{'kwargs': {'sigma': (1, 1)}}`, adapting the sequence to
@@ -1007,6 +1010,9 @@ class MeasureStructureTensor:
             before the channel index when pair-name substitution succeeds,
             for example `anisotropy_intensity_mean_1_2-0`. Otherwise, retain
             the ratio-map index and append the channel index.
+            These intensity-statistic naming examples assume the default
+            properties. Custom properties, including inherited table defaults,
+            can produce non-intensity columns such as bounding-box measurements.
 
         Raises
         ------
@@ -1957,10 +1963,12 @@ class MeasureStructureTensor:
             `properties` and `extra_properties`. Default: `None`, interpreted as
             `properties=['label', 'intensity_mean', 'intensity_max',
             'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
-            mapping must include `properties` containing `'label'`; omitted
-            `separator` is filled with `'-'`. A supplied mapping does not inherit
-            the default properties. Using `'_'` as separator prints a message
-            because column names can become ambiguous.
+            mapping must include `properties` containing `'label'` when
+            `axis=None`. With a channel axis, omitted `properties` uses the table
+            function's defaults (`'label'` and `'bbox'`) rather than ACID's
+            intensity measurements. Any supplied `properties` must include
+            `'label'`. Omitted `separator` is filled with `'-'`. Using `'_'` as
+            separator prints a message because column names can become ambiguous.
         eigen_ratio_kwargs : dict or None, optional
             Options for `structure_tensor_eigenval_ratio`. Default: `None`,
             interpreted as `{'eps': 1.e-6, 'sep': '_'}`. Pass tensor options under
@@ -1997,6 +2005,9 @@ class MeasureStructureTensor:
             pair (1, 2), scale index 0, and channel 1 with default separators.
             Use sigma indices rather than actual values because scales may be
             floats or per-axis sequences.
+            These intensity-statistic naming examples assume the default
+            properties. Custom properties, including inherited table defaults,
+            can produce non-intensity columns such as bounding-box measurements.
 
         Raises
         ------

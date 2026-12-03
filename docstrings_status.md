@@ -10,10 +10,10 @@
 | `acid/data_preparation/format_str.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/map_category.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/train_test_split.py` | NumPy | 0 | Implemented |
-| `acid/feature_extraction/__init__.py` | Simple | 0 | Implemented |
-| `acid/feature_extraction/default_regionprops.py` | Google | 0 | Implemented |
-| `acid/feature_extraction/extra_regionprops.py` | Google | 0 | Implemented |
-| `acid/feature_extraction/graycoprops_compiled.py` | Hybrid | 11 | Implemented |
+| `acid/feature_extraction/__init__.py` | NumPy | 0 | Implemented |
+| `acid/feature_extraction/default_regionprops.py` | NumPy | 0 | Implemented |
+| `acid/feature_extraction/extra_regionprops.py` | NumPy | 0 | Implemented |
+| `acid/feature_extraction/graycoprops_compiled.py` | NumPy | 0 | Implemented |
 | `acid/feature_extraction/measure_haralick.py` | NumPy | 0 | Implemented |
 | `acid/feature_extraction/measure_hessian_matrix.py` | Hybrid | 11 | Implemented |
 | `acid/feature_extraction/measure_intensity_correlation.py` | Google | 6 | Not implemented |

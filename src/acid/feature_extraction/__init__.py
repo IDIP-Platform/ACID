@@ -1,5 +1,7 @@
 """Extract per-object intensity, texture, and structural features.
 
+Notes:
+-----
 Modules:
 
 - [default_regionprops.py][acid.feature_extraction.default_regionprops]: List the standard region properties measured per object.

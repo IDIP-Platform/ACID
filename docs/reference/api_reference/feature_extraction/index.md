@@ -1,5 +1,6 @@
 ::: acid.feature_extraction
     options:
+      docstring_style: numpy
       members:
         - default_regionprops
         - extra_regionprops

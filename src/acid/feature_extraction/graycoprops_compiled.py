@@ -43,92 +43,91 @@ import numpy as np
 def graycoprops(P: np.ndarray, prop: str = "contrast") -> np.ndarray:
     r"""Calculate texture properties of a GLCM.
 
-        Compute a feature of a gray level co-occurrence matrix to serve as
-        a compact summary of the matrix. The properties are computed as
-        follows:
+    Compute a feature of a gray level co-occurrence matrix to serve as
+    a compact summary of the matrix. The properties are computed as
+    follows:
 
-        - 'contrast': $\sum_{i,j=0}^{levels-1} P_{i,j}(i-j)^2$
-        - 'dissimilarity': $\sum_{i,j=0}^{levels-1}P_{i,j}|i-j|$
-        - 'homogeneity': $\sum_{i,j=0}^{levels-1}\frac{P_{i,j}}{1+(i-j)^2}$
-        - 'ASM': $\sum_{i,j=0}^{levels-1} P_{i,j}^2$
-        - 'energy': $\sqrt{ASM}$
-        - 'correlation':
+    - 'contrast': $\sum_{i,j=0}^{levels-1} P_{i,j}(i-j)^2$
+    - 'dissimilarity': $\sum_{i,j=0}^{levels-1}P_{i,j}|i-j|$
+    - 'homogeneity': $\sum_{i,j=0}^{levels-1}\frac{P_{i,j}}{1+(i-j)^2}$
+    - 'ASM': $\sum_{i,j=0}^{levels-1} P_{i,j}^2$
+    - 'energy': $\sqrt{ASM}$
+    - 'correlation':
 
-            $$
-            \sum_{i,j=0}^{levels-1} P_{i,j}
-            \left[\frac{(i-\mu_i)(j-\mu_j)}
-            {\sqrt{(\sigma_i^2)(\sigma_j^2)}}\right]
-            $$
+        $$
+        \sum_{i,j=0}^{levels-1} P_{i,j}
+        \left[\frac{(i-\mu_i)(j-\mu_j)}
+        {\sqrt{(\sigma_i^2)(\sigma_j^2)}}\right]
+        $$
 
-        - 'mean': $\sum_{i=0}^{levels-1} i*P_{i}$
-        - 'variance': $\sum_{i=0}^{levels-1} P_{i}*(i-mean)^2$
-        - 'std': $\sqrt{variance}$
-        - 'entropy': $\sum_{i,j=0}^{levels-1} -P_{i,j}*log(P_{i,j})$
+    - 'mean': $\sum_{i=0}^{levels-1} i*P_{i}$
+    - 'variance': $\sum_{i=0}^{levels-1} P_{i}*(i-mean)^2$
+    - 'std': $\sqrt{variance}$
+    - 'entropy': $\sum_{i,j=0}^{levels-1} -P_{i,j}*log(P_{i,j})$
 
-        The function normalizes each GLCM so its values sum to 1, but some
-        properties need special care.
+    The function normalizes each GLCM so its values sum to 1, but some
+    properties need special care.
 
-        !!! warning "Implementation limitations"
-            **Mean, variance, and standard deviation:** set `normed=True` when calling `graycomatrix`. Otherwise, this function can calculate these measurements incorrectly.
+    !!! warning "Implementation limitations"
+        **Mean, variance, and standard deviation:** set `normed=True` when calling `graycomatrix`. Otherwise, this function can calculate these measurements incorrectly.
 
-            **Entropy:** this calculation is broken for some inputs. It can produce incorrect results or raise an error. Avoid using it.
+        **Entropy:** this calculation is broken for some inputs. It can produce incorrect results or raise an error. Avoid using it.
 
-        !!! warning "Changed in scikit-image version 0.19"
-            `greycoprops` was renamed to `graycoprops` in 0.19.
+    !!! warning "Changed in scikit-image version 0.19"
+        `greycoprops` was renamed to `graycoprops` in 0.19.
 
-        Parameters
-        ----------
-        P : ndarray
-            Input array. `P` is the gray-level co-occurrence histogram
-            for which to compute the specified property. The value
-            `P[i,j,d,theta]` is the number of times that gray-level j
-            occurs at a distance d and at an angle theta from
-            gray-level i.
-        prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', 'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
-            The property of the GLCM to compute. The default is 'contrast'.
+    Parameters
+    ----------
+    P : ndarray
+        Input array. `P` is the gray-level co-occurrence histogram
+        for which to compute the specified property. The value
+        `P[i,j,d,theta]` is the number of times that gray-level j
+        occurs at a distance d and at an angle theta from
+        gray-level i.
+    prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', 'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
+        The property of the GLCM to compute. The default is 'contrast'.
 
-        Returns:
-        -------
-        results : 3-D ndarray
-            One value for each distance and angle, plus an extra axis of
-            length 1. The position of this axis depends on the property.
-            Below, D is the number of distances and A is the number of angles.
+    Returns:
+    -------
+    results : 3-D ndarray
+        One value for each distance and angle, plus an extra axis of
+        length 1. The position of this axis depends on the property.
+        Below, D is the number of distances and A is the number of angles.
 
-            - For 'contrast', 'dissimilarity', 'homogeneity', 'ASM', 'energy',
-              and 'correlation', the shape is `(1, D, A)`. Use
-              `results[0, d, a]` for distance index `d` and angle index `a`.
-            - For 'mean', 'variance', and 'std', the shape is `(D, A, 1)`.
-              Use `results[d, a, 0]` for distance index `d` and angle index `a`.
-            - 'entropy' may not return one value per distance and angle; see
-              the warning above.
+        - For 'contrast', 'dissimilarity', 'homogeneity', 'ASM', 'energy',
+          and 'correlation', the shape is `(1, D, A)`. Use
+          `results[0, d, a]` for distance index `d` and angle index `a`.
+        - For 'mean', 'variance', and 'std', the shape is `(D, A, 1)`.
+          Use `results[d, a, 0]` for distance index `d` and angle index `a`.
+        - 'entropy' may not return one value per distance and angle; see
+          the warning above.
 
-        References:
-        ----------
-        [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0. The GLCM Tutorial Home Page, https://prism.ucalgary.ca/handle/1880/51900. DOI: [10.11575/PRISM/33280](https://doi.org/10.11575/PRISM/33280).
+    References:
+    ----------
+    [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0. The GLCM Tutorial Home Page, https://prism.ucalgary.ca/handle/1880/51900. DOI: [10.11575/PRISM/33280](https://doi.org/10.11575/PRISM/33280).
 
-        Examples:
-        --------
-        Compute the contrast for GLCMs with distances [1, 2] and angles
-        [0 degrees, 90 degrees]
+    Examples:
+    --------
+    Compute the contrast for GLCMs with distances [1, 2] and angles
+    [0 degrees, 90 degrees]
 
-        ```pycon
-        >>> import numpy as np
-        >>> from skimage.feature import graycomatrix
-        >>> from acid.feature_extraction.graycoprops_compiled import graycoprops
-        >>> image = np.array([[0, 0, 1, 1],
-        ...                   [0, 0, 1, 1],
-        ...                   [0, 2, 2, 2],
-        ...                   [2, 2, 3, 3]], dtype=np.uint8)
-        >>> glcm = graycomatrix(
-        ...     image, distances=[1, 2], angles=[0, np.pi / 2],
-        ...     levels=4, normed=True, symmetric=True,
-        ... )
-        >>> graycoprops(glcm, prop="contrast")
-        array([[[0.58333333, 1.        ],
-                [1.25      , 2.75      ]]])
+    ```pycon
+    >>> import numpy as np
+    >>> from skimage.feature import graycomatrix
+    >>> from acid.feature_extraction.graycoprops_compiled import graycoprops
+    >>> image = np.array([[0, 0, 1, 1],
+    ...                   [0, 0, 1, 1],
+    ...                   [0, 2, 2, 2],
+    ...                   [2, 2, 3, 3]], dtype=np.uint8)
+    >>> glcm = graycomatrix(
+    ...     image, distances=[1, 2], angles=[0, np.pi / 2],
+    ...     levels=4, normed=True, symmetric=True,
+    ... )
+    >>> graycoprops(glcm, prop="contrast")
+    array([[[0.58333333, 1.        ],
+            [1.25      , 2.75      ]]])
 
-        ```
-    Wh
+    ```
     """
     # Commented-out code is preserved from the initial Numba adaptation (662b7c4).
     num_level, num_level2, num_dist, num_angle = np.int64(P.shape)

@@ -5,12 +5,16 @@ def default_regionpros_props() -> list[str]:
     """Return standard property names for scikit-image regionprops.
 
     Returns:
+    -------
+    props : list[str]
         A new list of geometry and intensity property names, including
-            "label" for joining measurements by object identity.
+        "label" for joining measurements by object identity.
 
     Examples:
-        >>> default_regionpros_props()[:3]
-        ['label', 'area', 'area_bbox']
+    --------
+    >>> from acid.feature_extraction.default_regionprops import default_regionpros_props
+    >>> default_regionpros_props()[:3]
+    ['label', 'area', 'area_bbox']
     """
     props = [
         "label",

@@ -15,7 +15,7 @@
 | `acid/feature_extraction/extra_regionprops.py` | NumPy | 0 | Implemented |
 | `acid/feature_extraction/graycoprops_compiled.py` | NumPy | 0 | Implemented |
 | `acid/feature_extraction/measure_haralick.py` | NumPy | 0 | Implemented |
-| `acid/feature_extraction/measure_hessian_matrix.py` | Hybrid | 11 | Implemented |
+| `acid/feature_extraction/measure_hessian_matrix.py` | NumPy | 0 | implemented |
 | `acid/feature_extraction/measure_intensity_correlation.py` | Google | 6 | Not implemented |
 | `acid/feature_extraction/measure_object_instensity.py` | NumPy | 0 | implemented |
 | `acid/feature_extraction/measure_structure_tensor.py` | NumPy | 0 | implemented |

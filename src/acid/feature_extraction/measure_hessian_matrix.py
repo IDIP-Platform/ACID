@@ -47,7 +47,7 @@ class MeasureHessianMatrix:
     blob-like curvature. The measurements summarize these values over
     labeled objects; they do not return the per-pixel eigenvalue images.
 
-    Feature computation converts each channel to floating point. Integer
+    Feature computation converts each channel to `float32`. Integer
     images are scaled according to their dtype, while floating-point image
     values retain their scale. Consequently, casting an integer image to a
     floating-point dtype without rescaling can change the measurements.
@@ -180,29 +180,34 @@ class MeasureHessianMatrix:
         Parameters
         ----------
         label_image : numpy.ndarray
-            Integer labels with `0` for background and positive values for
-            objects. Its shape must match the spatial shape of `self.image`,
-            excluding the channel axis when `axis` is set.
+            Two- or three-dimensional integer labels with `0` for background
+            and positive values for objects. Its shape must match the spatial
+            shape of `self.image`, excluding the channel axis when `axis` is
+            set.
         sigma_min : float, optional
-            Smallest Gaussian scale. Defaults to `1`.
+            Smallest Gaussian standard deviation, in pixels along each
+            spatial axis. Defaults to `1`.
         sigma_max : float, optional
-            Largest Gaussian scale. Defaults to `1`.
+            Largest Gaussian standard deviation, in pixels along each
+            spatial axis. Defaults to `1`.
         num_sigma : int or None, optional
-            Number of scales between `sigma_min` and `sigma_max`. With
-            `None`, select the count automatically from those bounds.
+            Number of geometrically spaced scales between `sigma_min` and
+            `sigma_max`. With `None`, use
+            `int(log2(sigma_max) - log2(sigma_min) + 1)` scales. Two or more
+            scales include both bounds; one scale uses only `sigma_min`.
             Defaults to `None`.
         axis : int or None, optional
             Channel axis in `self.image`. With `None`, treat every axis as
             spatial. Defaults to `None`.
         mbf_kwargs : dict or None, optional
             Extra settings for computing Hessian features. For example,
-            `{"workers": 1}` requests one worker. With `None`, use the
-            feature computation defaults. Do not include `image`,
+            `{"workers": 1}` requests one worker. With `None` or `{}`, use
+            the feature computation defaults. Do not include `image`,
             `sigma_min`, `sigma_max`, `num_sigma`, `channel_axis`, `intensity`,
             `edges`, or `texture` in this mapping; the method sets them.
         erosion_kwargs : dict or None, optional
             Settings for eroding `label_image`. With `None`, use
-            `{"footprint": disk(9)}`. For non-2D images, supply a footprint
+            `{"footprint": disk(9)}`. For 3D images, supply a footprint
             with matching spatial dimensions or pass `{}` to use the erosion
             function's default footprint.
         regionprops_kwargs : dict or None, optional
@@ -210,7 +215,12 @@ class MeasureHessianMatrix:
             `label`, `intensity_mean`, `intensity_max`, `intensity_min`, and
             `intensity_std`, and use `"-"` to separate property names from
             feature indices. If this mapping has no `separator`, insert
-            `"-"`. Use `extra_properties` to request additional measurements.
+            `"-"`. An explicit mapping replaces these defaults; it is not
+            merged with them. Supply `properties` explicitly when choosing
+            measurements, and use `extra_properties` for additional ones.
+            Passing `{}` uses the `regionprops_table` defaults, including
+            bounding-box columns that this method may misname or reject
+            during column renaming. See Notes.
         erosion_warning : bool, optional
             Print a warning when erosion changes the number of distinct
             label values. Defaults to `True`.
@@ -228,7 +238,9 @@ class MeasureHessianMatrix:
             One row per label retained after erosion. By default, columns
             contain `label` and the mean, maximum, minimum, and standard
             deviation for each Hessian eigenvalue image. Eigenvalue numbers
-            start at `1`. When multiple scales are computed, append a
+            start at `1` and follow descending algebraic value at each pixel,
+            rather than absolute magnitude or a fixed spatial direction.
+            When multiple scales are computed, append a
             zero-based scale index instead of a potentially fractional sigma
             value. When multiple channels are present, append a zero-based
             channel index after `regionprops_kwargs["separator"]` (default
@@ -254,7 +266,9 @@ class MeasureHessianMatrix:
             The erosion footprint has dimensions incompatible with
             `label_image`.
         TypeError
-            A mapping contains an unsupported keyword argument.
+            A mapping contains an unsupported keyword argument, or
+            `regionprops_table` receives labels with dimensions other than
+            two or three.
         ValueError
             An axis, image shape, or scale is invalid.
 
@@ -262,18 +276,27 @@ class MeasureHessianMatrix:
         -----
         Only Hessian eigenvalue images are measured. Gaussian smoothing at
         the selected scales precedes the Hessian calculation; small scales
-        can retain more image noise. The method erodes the integer
-        `label_image` directly before aggregation to reduce boundary
-        influence, especially at small scales. The default `disk(9)`
-        footprint is two-dimensional and can remove small objects.
+        can retain more image noise. After computing all scales, the method
+        applies grayscale erosion once to the entire integer `label_image`
+        before aggregation. This is intended to reduce boundary influence,
+        especially at small scales. Lower-valued neighboring labels can
+        replace higher-valued labels. The default `disk(9)` footprint is
+        two-dimensional and can remove small objects.
+
         `erosion_warning` compares the number of unique label values before
         and after erosion; it does not compare the label identities.
+        The displayed object counts use the smallest label minus one,
+        rather than a label count. An `out` buffer in `erosion_kwargs` can
+        modify an array it aliases. If it aliases `label_image`, both label
+        counts are taken from the modified image, so the warning check can
+        miss object loss.
 
         The method treats `axis` as a channel axis and does not detect time
-        axes. Avoid `"_"` for `regionprops_kwargs["separator"]`: the method
-        prints a warning because it may misname columns. Indexed columns
-        from additional multidimensional properties may also be misnamed
-        or raise `KeyError`.
+        axes. Setting `regionprops_kwargs["separator"]` to `"_"` with the
+        default `sep="_"` raises `AssertionError`. With a different `sep`,
+        it prints a warning because splitting property names at `"_"` may
+        misname columns. Indexed columns from multidimensional properties,
+        such as `bbox`, may also be misnamed or raise `KeyError`.
 
         Examples
         --------

@@ -1,5 +1,6 @@
 ::: acid.data_preparation
     options:
+      docstring_style: numpy
       members:
         - configured_split
         - format_str

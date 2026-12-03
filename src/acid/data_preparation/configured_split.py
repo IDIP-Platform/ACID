@@ -24,52 +24,60 @@ def split_dataset(dataframe: pd.DataFrame, config: DictConfig) -> pd.DataFrame:
     fractions are subject to row-count rounding; a fixed integer seed
     reproduces assignments for the same input row order.
 
-    Args:
-        dataframe: Metadata rows to split.
-        config: Legacy three-way split settings:
+    Parameters
+    ----------
+    dataframe : pd.DataFrame
+        Metadata rows to split.
+    config : DictConfig
+        Legacy three-way split settings:
 
-            - `processing.split_unit`: Must be `"metadata_row"`.
-            - `processing.train_fraction`, `processing.validation_fraction`,
-              and `processing.test_fraction`: Finite, nonnegative fractions
-              summing to one. Zero fractions leave a split empty.
-            - `processing.random_state`: Seed for reproducible assignments.
-            - `dataset_split.column`: Name of the new split column.
-            - `dataset_split.labels`: Distinct, hashable labels keyed by
-              `train`, `validation`, and `test`.
+        - `processing.split_unit`: Must be `"metadata_row"`.
+        - `processing.train_fraction`, `processing.validation_fraction`,
+          and `processing.test_fraction`: Finite, nonnegative fractions
+          summing to one. Zero fractions leave a split empty.
+        - `processing.random_state`: Seed for reproducible assignments.
+        - `dataset_split.column`: Name of the new split column.
+        - `dataset_split.labels`: Distinct, hashable labels keyed by
+          `train`, `validation`, and `test`.
 
-    Returns:
+    Returns
+    -------
+    pd.DataFrame
         Metadata copy with the configured split column added, preserving the
-            index and row order.
+        index and row order.
 
-    Raises:
-        ValueError: The split cannot be assigned:
+    Raises
+    ------
+    ValueError
+        The split cannot be assigned:
 
-            - The split unit or fractions are invalid, or labels are not distinct.
-            - The output column already exists.
-            - Metadata is empty or too small for a requested split.
+        - The split unit or fractions are invalid, or labels are not distinct.
+        - The output column already exists.
+        - Metadata is empty or too small for a requested split.
 
-    Examples:
-        Supply explicit three-way settings when maintaining legacy code:
+    Examples
+    --------
+    Supply explicit three-way settings when maintaining legacy code:
 
-        >>> config = DictConfig({
-        ...     "processing": {
-        ...         "split_unit": "metadata_row", "train_fraction": 0.5,
-        ...         "validation_fraction": 0.25, "test_fraction": 0.25,
-        ...         "random_state": 42,
-        ...     },
-        ...     "dataset_split": {
-        ...         "column": "split",
-        ...         "labels": {
-        ...             "train": "train", "validation": "validation", "test": "test",
-        ...         },
-        ...     },
-        ... })
-        >>> metadata = pd.DataFrame({"fov": range(8)})
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore", DeprecationWarning)
-        ...     labeled = split_dataset(metadata, config)
-        >>> labeled["split"].value_counts().sort_index().to_dict()
-        {'test': 2, 'train': 4, 'validation': 2}
+    >>> config = DictConfig({
+    ...     "processing": {
+    ...         "split_unit": "metadata_row", "train_fraction": 0.5,
+    ...         "validation_fraction": 0.25, "test_fraction": 0.25,
+    ...         "random_state": 42,
+    ...     },
+    ...     "dataset_split": {
+    ...         "column": "split",
+    ...         "labels": {
+    ...             "train": "train", "validation": "validation", "test": "test",
+    ...         },
+    ...     },
+    ... })
+    >>> metadata = pd.DataFrame({"fov": range(8)})
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     labeled = split_dataset(metadata, config)
+    >>> labeled["split"].value_counts().sort_index().to_dict()
+    {'test': 2, 'train': 4, 'validation': 2}
     """
     warnings.warn(
         "split_dataset is deprecated: the packaged configuration does not support "

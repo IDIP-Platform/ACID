@@ -6,10 +6,10 @@
 | `acid/config/schema.py` | NumPy | 0 | Implemented |
 | `acid/config/snapshot.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/__init__.py` | Simple | 0 | Implemented |
-| `acid/data_preparation/configured_split.py` | Google | 0 | Implemented |
-| `acid/data_preparation/format_str.py` | Google | 0 | Implemented |
-| `acid/data_preparation/map_category.py` | Google | 0 | Implemented |
-| `acid/data_preparation/train_test_split.py` | Google | 0 | Implemented |
+| `acid/data_preparation/configured_split.py` | NumPy | 0 | Implemented |
+| `acid/data_preparation/format_str.py` | NumPy | 0 | Implemented |
+| `acid/data_preparation/map_category.py` | NumPy | 0 | Implemented |
+| `acid/data_preparation/train_test_split.py` | NumPy | 0 | Implemented |
 | `acid/feature_extraction/__init__.py` | Simple | 0 | Implemented |
 | `acid/feature_extraction/default_regionprops.py` | Google | 0 | Implemented |
 | `acid/feature_extraction/extra_regionprops.py` | Google | 0 | Implemented |

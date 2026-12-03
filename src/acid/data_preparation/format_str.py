@@ -10,17 +10,24 @@ def _replace_literals(
 ) -> pd.Series:
     """Return a Series with literal replacements applied in order.
 
-    Args:
-        series: String values to transform.
-        patterns: Literal strings to replace, in order.
-        replacement: Text to substitute for each match.
+    Parameters
+    ----------
+    series : pd.Series
+        String values to transform.
+    patterns : list[str]
+        Literal strings to replace, in order.
+    replacement : str
+        Text to substitute for each match.
 
-    Returns:
+    Returns
+    -------
+    pd.Series
         The transformed Series, or the input if patterns is empty.
 
-    Examples:
-        >>> _replace_literals(pd.Series(["A.B", "AxB"]), ["."], "_").tolist()
-        ['A_B', 'AxB']
+    Examples
+    --------
+    >>> _replace_literals(pd.Series(["A.B", "AxB"]), ["."], "_").tolist()
+    ['A_B', 'AxB']
     """
     for pattern in patterns:
         series = series.str.replace(pattern, replacement, regex=False)
@@ -45,47 +52,56 @@ def format_series_str(
     Later replacements may change text inserted by earlier ones. The input
     Series is unchanged.
 
-    Args:
-        input_series: Series of strings to format.
-        symb_ols: Literal strings to replace in the first pass. None uses the
-            built-in symbol list; an empty list disables this pass.
-        spa_ces: Literal strings to replace in the second pass. None uses
-            [" ", "  ", "   "]; an empty list disables this pass.
-        symb_ol_replace: Replacement for every entry in symb_ols. None uses
-            "_"; an empty string removes matches.
-        spa_ce_replace: Replacement for every entry in spa_ces. None uses an
-            empty string, removing matches.
+    Parameters
+    ----------
+    input_series : pd.Series
+        Series of strings to format.
+    symb_ols : list[str] | None
+        Literal strings to replace in the first pass. None uses the
+        built-in symbol list; an empty list disables this pass.
+    spa_ces : list[str] | None
+        Literal strings to replace in the second pass. None uses
+        [" ", "  ", "   "]; an empty list disables this pass.
+    symb_ol_replace : str | None
+        Replacement for every entry in symb_ols. None uses
+        "_"; an empty string removes matches.
+    spa_ce_replace : str | None
+        Replacement for every entry in spa_ces. None uses an
+        empty string, removing matches.
 
-    Returns:
+    Returns
+    -------
+    pd.Series
         A Series with replacements applied, preserving the index and name.
 
-    Examples:
-        Replace symbols and remove spaces with the default settings:
+    Examples
+    --------
+    Replace symbols and remove spaces with the default settings:
 
-        >>> treatments = pd.Series(["Drug A+B", "NITD-688"])
-        >>> format_series_str(treatments).tolist()
-        ['DrugA_B', 'NITD_688']
+    >>> treatments = pd.Series(["Drug A+B", "NITD-688"])
+    >>> format_series_str(treatments).tolist()
+    ['DrugA_B', 'NITD_688']
 
-        Customize both passes. Symbols outside the supplied list stay intact:
+    Customize both passes. Symbols outside the supplied list stay intact:
 
-        >>> format_series_str(
-        ...     pd.Series(["Drug A+B", "NITD-688"]),
-        ...     symb_ols=["+"],
-        ...     spa_ces=[" "],
-        ...     symb_ol_replace="_plus_",
-        ...     spa_ce_replace="_",
-        ... ).tolist()
-        ['Drug_A_plus_B', 'NITD-688']
+    >>> format_series_str(
+    ...     pd.Series(["Drug A+B", "NITD-688"]),
+    ...     symb_ols=["+"],
+    ...     spa_ces=[" "],
+    ...     symb_ol_replace="_plus_",
+    ...     spa_ce_replace="_",
+    ... ).tolist()
+    ['Drug_A_plus_B', 'NITD-688']
 
-        Remove selected symbols while keeping spaces and letter case:
+    Remove selected symbols while keeping spaces and letter case:
 
-        >>> format_series_str(
-        ...     pd.Series(["Drug A+B", "NITD-688"]),
-        ...     symb_ols=["+", "-"],
-        ...     spa_ces=[],
-        ...     symb_ol_replace="",
-        ... ).tolist()
-        ['Drug AB', 'NITD688']
+    >>> format_series_str(
+    ...     pd.Series(["Drug A+B", "NITD-688"]),
+    ...     symb_ols=["+", "-"],
+    ...     spa_ces=[],
+    ...     symb_ol_replace="",
+    ... ).tolist()
+    ['Drug AB', 'NITD688']
     """
     if symb_ols is None:
         symb_ols = [

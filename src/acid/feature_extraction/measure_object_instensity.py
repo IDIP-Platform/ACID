@@ -1,101 +1,190 @@
+"""Measure intensity distributions within Boolean image masks.
+
+Use these functions directly on a masked region or pass them through
+`extra_properties` to `skimage.measure.regionprops` or
+`skimage.measure.regionprops_table` for measurements per labelled object.
+
+Notes
+-----
+Each function selects values using `intensity_image[mask_image]`. Use a
+Boolean `mask_image`; `uint8` and integer label arrays perform integer
+indexing, including zeros, rather than selecting positive pixels. For a
+direct measurement of one label, form a mask such as `labels == 1`.
+
+Boolean selection flattens the axes covered by the mask and retains any
+trailing axes. Reducer defaults determine whether those axes are combined
+or measured separately; no channel axis is detected automatically.
+
+Boolean selection creates a copy. A reducer's `overwrite_input=True` option,
+where supported, acts on that copy; an `out` buffer can overwrite an input
+array it aliases.
+
+For `regionprops` integration, pass the integer label image to scikit-image,
+not directly to these callbacks. Scikit-image supplies a cropped Boolean
+object mask and, for multichannel intensities, calls each callback once
+per channel with that channel's intensity image. Put channels on the last
+axis of the intensity image supplied to scikit-image. Callbacks registered
+directly use their defaults; use a wrapper callback for other `q` or
+reducer options.
+
+Examples
+--------
+>>> import numpy as np
+>>> from skimage.measure import regionprops_table
+>>> from acid.feature_extraction.measure_object_instensity import (
+...     integrated_intensity, median_intensity,
+... )
+>>> labels = np.array([[0, 1], [2, 1]])
+>>> image = np.array([[0., 2.], [7., 6.]])
+>>> channels = np.stack([image, image * 10], axis=-1)
+>>> table = regionprops_table(
+...     labels, intensity_image=channels, properties=("label",),
+...     extra_properties=(median_intensity, integrated_intensity),
+... )
+>>> table["label"].tolist()
+[1, 2]
+>>> table["median_intensity-0"].tolist()
+[4.0, 7.0]
+>>> table["median_intensity-1"].tolist()
+[40.0, 70.0]
+>>> table["integrated_intensity-0"].tolist()
+[8.0, 7.0]
+"""
+
 import numpy as np
-from scipy.stats import skew, median_abs_deviation
+from scipy.stats import median_abs_deviation, skew
 
 
 def median_intensity(
     mask_image: np.array, intensity_image: np.array, **kwargs
 ) -> float:
-    """
-    Returns the median of the intensity distribution of pixels within a specific region of interest defined
-    by image mask.
+    """Compute the median of the intensity distribution within a masked region.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    **kwargs
+        Keyword arguments passed to `numpy.median`, such as `axis`,
+        `keepdims`, and `out`. The default `axis=None` reduces all selected
+        values, including retained channel axes.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Returns
+    -------
+    median : scalar or numpy.ndarray
+        Median of the values selected from `intensity_image`. With a Boolean
+        mask covering every axis and default options, return one scalar.
+        Forwarded options can retain dimensions or reduce along a chosen axis.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
 
-    - kwargs. Keyword arguments passed to the np.median function.
-
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    median of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
+    With default options, an empty selection returns `NaN`.
     """
     return np.median(intensity_image[mask_image], **kwargs)
 
 
 def skew_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> float:
+    """Compute the skewness of the intensity distribution within a masked region.
+
+    This function is taken from
+    https://stackoverflow.com/questions/63481913/add-extra-properties-to-regionprops-in-skimage
+
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    **kwargs
+        Keyword arguments passed to `scipy.stats.skew`, such as `axis`,
+        `bias`, `nan_policy`, and `keepdims`. Defaults include `axis=0`,
+        `bias=True`, and `nan_policy='propagate'`.
+
+    Returns
+    -------
+    skewness : scalar or numpy.ndarray
+        Skewness of the selected intensity values. With a Boolean mask
+        covering every axis, return one scalar by default. If direct selection
+        retains a channel axis with shape `(pixels, channels)`, the default
+        `axis=0` returns one value per channel.
+
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
+
+    With default options, empty selections and constant values return `NaN`.
     """
-    Returns the skewness of the intensity distribution of pixels within a specific region of interest defined
-    by image mask.
-
-    This function is taken from https://stackoverflow.com/questions/63481913/add-extra-properties-to-regionprops-in-skimage
-
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
-
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
-
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
-
-
-    - kwargs. Keyword arguments passed to the skew function.
-
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    skewness of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
-    """
-
     return skew(intensity_image[mask_image], **kwargs)
 
 
 def quantile_intensity(
     mask_image: np.array, intensity_image: np.array, q: float = 0.5, **kwargs
 ) -> float:
-    """
-    Returns the q-th quantile of the intensity distribution of pixels within a specific region of interest defined
-    by image mask.
+    """Compute a quantile of the intensity distribution within a masked region.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    q : float, optional
+        Probability of the quantile to compute, between `0` and `1` inclusive.
+        Default: `0.5`, which gives the median.
+    **kwargs
+        Additional keyword arguments passed to `numpy.quantile`, such as
+        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
+        reduces all selected values, including retained channel axes.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Returns
+    -------
+    quantile : scalar or numpy.ndarray
+        The `q`-th quantile of the selected intensity values. With a Boolean
+        mask covering every axis and default options, return one scalar.
+        Forwarded options can change the shape and dtype. With default `q`,
+        this is the median.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Raises
+    ------
+    AssertionError
+        If `q` is outside `[0, 1]`.
+    IndexError
+        If no pixels are selected for the default reduction.
 
-    - q. float. Optional. Default 0.5. The probability of the quantile to compute.
-    Values must be between 0 and 1 inclusive.
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
 
-    - kwargs. Keyword arguments passed to the np.quantile function.
-
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    q-th quantile of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_object_instensity import quantile_intensity
+    >>> image = np.array([[1., 2.], [3., 10.]])
+    >>> mask = np.array([[True, True], [True, False]])
+    >>> float(quantile_intensity(mask, image, q=0.75))
+    2.5
     """
     assert q not in kwargs, "q should not be passed as a keyword argument"
     assert 0 <= q <= 1, "Quantile must be between 0 and 1 inclusive"
@@ -105,33 +194,48 @@ def quantile_intensity(
 def lower_quartile_intensity(
     mask_image: np.array, intensity_image: np.array, q: float = 0.25, **kwargs
 ) -> float:
-    """
-    Returns the lower quartile of the intensity distribution of pixels within a specific region of interest defined
-    by image mask.
+    """Compute the lower quartile of the intensity distribution in a masked region.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Specify `q` to compute a different quantile.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    q : float, optional
+        Probability of the quantile to compute, between `0` and `1` inclusive.
+        Default: `0.25`, which gives the lower quartile.
+    **kwargs
+        Additional keyword arguments passed to `numpy.quantile`, such as
+        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
+        reduces all selected values, including retained channel axes.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Returns
+    -------
+    quantile : scalar or numpy.ndarray
+        The `q`-th quantile of the selected intensity values. With a Boolean
+        mask covering every axis and default options, return one scalar.
+        Forwarded options can change the shape and dtype. With default `q`,
+        this is the lower quartile.
 
-    - q. float. Optional. Default 0.25. The probability of the quantile to compute.
-    Values must be between 0 and 1 inclusive.
+    Raises
+    ------
+    AssertionError
+        If `q` is outside `[0, 1]`.
+    IndexError
+        If no pixels are selected for the default reduction.
 
-    - kwargs. Keyword arguments passed to the np.quantile function.
-
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    lower quartile (0.25 quantile) of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
     """
     assert q not in kwargs, "q should not be passed as a keyword argument"
     assert 0 <= q <= 1, "Quantile must be between 0 and 1 inclusive"
@@ -141,33 +245,48 @@ def lower_quartile_intensity(
 def upper_quartile_intensity(
     mask_image: np.array, intensity_image: np.array, q: float = 0.75, **kwargs
 ) -> float:
-    """
-    Returns the upper quartile of the intensity distribution of pixels within a specific region of interest defined
-    by image mask.
+    """Compute the upper quartile of the intensity distribution in a masked region.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Specify `q` to compute a different quantile.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    q : float, optional
+        Probability of the quantile to compute, between `0` and `1` inclusive.
+        Default: `0.75`, which gives the upper quartile.
+    **kwargs
+        Additional keyword arguments passed to `numpy.quantile`, such as
+        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
+        reduces all selected values, including retained channel axes.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Returns
+    -------
+    quantile : scalar or numpy.ndarray
+        The `q`-th quantile of the selected intensity values. With a Boolean
+        mask covering every axis and default options, return one scalar.
+        Forwarded options can change the shape and dtype. With default `q`,
+        this is the upper quartile.
 
-    - q. float. Optional. Default 0.75. The probability of the quantile to compute.
-    Values must be between 0 and 1 inclusive.
+    Raises
+    ------
+    AssertionError
+        If `q` is outside `[0, 1]`.
+    IndexError
+        If no pixels are selected for the default reduction.
 
-    - kwargs. Keyword arguments passed to the np.quantile function.
-
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    upper quartile (0.25 quantile) of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
     """
     assert "q" not in kwargs, "q should not be passed as a keyword argument"
     assert 0 <= q <= 1, "Quantile must be between 0 and 1 inclusive"
@@ -175,32 +294,55 @@ def upper_quartile_intensity(
 
 
 def mad_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> float:
-    """
-    Returns the median absolute deviation (https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.median_abs_deviation.html)
-    of the intensity distribution of pixels within a specific region of interest defined by image mask.
+    """Compute the median absolute deviation of masked intensity values.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    **kwargs
+        Keyword arguments passed to `scipy.stats.median_abs_deviation`, such
+        as `axis`, `center`, `scale`, and `nan_policy`. Defaults include
+        `axis=0`, `center=numpy.median`, `scale=1.0`, and
+        `nan_policy='propagate'`.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Returns
+    -------
+    mad : scalar or numpy.ndarray
+        Median absolute deviation of the selected intensity values. With a
+        Boolean mask covering every axis, return one scalar by default.
+        If direct selection retains shape `(pixels, channels)`, the default
+        `axis=0` returns one value per channel.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Notes
+    -----
+    Compute the median of the absolute deviations from the selected center,
+    divided by `scale`. The default `scale=1.0` returns the unscaled MAD;
+    normal-distribution scaling is available with `scale='normal'`. See the
+    [`median_abs_deviation` documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.median_abs_deviation.html).
 
-    - kwargs. Keyword arguments passed to the median_abs_deviation function.
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
 
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a float value (likely np.float64) corresponding to
-    median_absolute_deviation of the intensity distribution of the pixel values in intensity_image which
-    are segmented by the mask_image (which correspond to positive values in mask_image).
+    With default options, an empty selection returns `NaN`.
 
-    TO DO: add kwargs.
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_object_instensity import mad_intensity
+    >>> image = np.array([1., 2., 3., 100.])
+    >>> mask = np.array([True, True, True, False])
+    >>> float(mad_intensity(mask, image))
+    1.0
+    >>> float(mad_intensity(mask, image, scale=2.0))
+    0.5
     """
     return median_abs_deviation(intensity_image[mask_image], **kwargs)
 
@@ -208,31 +350,39 @@ def mad_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> 
 def integrated_intensity(
     mask_image: np.array, intensity_image: np.array, **kwargs
 ) -> float:
-    """
-    Returns the integrated intensity (sum of all pixel intensity values) of pixels within a specific region of interest
-    in intensity_image defined by image mask.
+    """Compute the integrated intensity within a masked region.
 
-    When mask_image is a label image, it is possible to pass this function to skimage.measure.regionprops
-    extra_properties parameters (https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
+    Sum all selected pixel intensity values.
 
-    Inputs:
-    - mask_image. n-dimensional np.array. Binary boolean mask or label image (if the function should be passed to
-    skimage.measure.regionprops as one of the extra_properties). Background values are
-    assumed to be 0. NOTE: if a binary mask is passed make sure that it is intepreted by numpy as a boolean mask
-    (e.g. change the dytpe to bool or np.uint8) alternatively it could be interpreted as fancy indexing.
+    Parameters
+    ----------
+    mask_image : numpy.ndarray of bool
+        Boolean mask defining the region of interest. For a direct call,
+        match the shape of `intensity_image` or its leading dimensions.
+        Integer masks and label arrays are not converted to Boolean masks.
+    intensity_image : numpy.ndarray
+        Pixel intensities indexed by `mask_image`. Trailing axes not covered
+        by the mask remain in the selected array. When used with
+        `regionprops`, this is the cropped intensity image for one channel.
+    **kwargs
+        Keyword arguments passed to `numpy.sum`, such as `axis`, `dtype`,
+        `keepdims`, `initial`, and `out`. The default `axis=None` sums all
+        selected values, including retained channel axes.
 
-    - intensity_image. n-dimensional np.array. If the function is used as it is, intensity_image must have the
-    same shape as mask_image. When the function is passed to skimage.measure.regionprops as one of the
-    extra_properties it is possible to have extra-channels as long as the channel is on the last axis (position
-    -1). In this case the measurement which will returned per each channel.
+    Returns
+    -------
+    intensity_sum : scalar or numpy.ndarray
+        Sum of the selected intensity values. With a Boolean mask covering
+        every axis and default options, return one scalar. The dtype depends
+        on the input and `dtype` or `out` options; integer inputs commonly
+        produce an integer result. Forwarded options can produce an array.
 
-    - kwargs. Keyword arguments passed to the np.sum function.
+    Notes
+    -----
+    See the
+    [module Notes][acid.feature_extraction.measure_object_instensity]
+    for Boolean-mask selection and the `regionprops` callback protocol.
 
-    Outputs:
-    If image_mask is a binary boolean mask, the result is a single value (the dtype depends on the initial
-    intensity_image dtype, likely a np.int64) corresponding to the sum of all pixel values in intensity_image
-    which are segmented by the mask_image (which correspond to positive values in mask_image).
-
-    TO DO: add kwargs.
+    With default options, an empty selection returns zero.
     """
     return np.sum(intensity_image[mask_image], **kwargs)

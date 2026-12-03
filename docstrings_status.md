@@ -5,7 +5,7 @@
 | `acid/config/loader.py` | NumPy | 0 | Implemented |
 | `acid/config/schema.py` | NumPy | 0 | Implemented |
 | `acid/config/snapshot.py` | NumPy | 0 | Implemented |
-| `acid/data_preparation/__init__.py` | Simple | 0 | Implemented |
+| `acid/data_preparation/__init__.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/configured_split.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/format_str.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/map_category.py` | NumPy | 0 | Implemented |

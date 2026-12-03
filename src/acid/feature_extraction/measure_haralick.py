@@ -93,13 +93,14 @@ by comparing pairs of pixels separated by a certain distance and angle.
 
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import dask.bag as db
 import numpy as np
 import pandas as pd
 from skimage.feature import graycomatrix
 from skimage.measure import regionprops, regionprops_table
+from skimage.measure._regionprops import RegionProperties
 from skimage.morphology import disk, erosion
 from skimage.util.shape import view_as_windows
 
@@ -314,7 +315,7 @@ def measure_haralick_image(
     else:
         # if distances are int or float
         # store distances in a list, for compatibility with skimage.feature.graycomatrix
-        if isinstance(distances, int) or isinstance(distances, float):
+        if isinstance(distances, (int, float)):
             distances = [distances]
 
     # set default angles
@@ -324,7 +325,7 @@ def measure_haralick_image(
     else:
         # if angles are int or float
         # store angles in a list, for compatibility with skimage.feature.graycomatrix
-        if isinstance(angles, int) or isinstance(angles, float):
+        if isinstance(angles, (int, float)):
             angles = [angles]
 
     # set default graycomtx_kwargs
@@ -382,9 +383,9 @@ def measure_haralick_image(
         haralick_feature_df_val = haralick_feature.flatten()
         haralick_feature_df_col = []
         i = 0
-        for d in distances:
+        for _distance in distances:
             j = 0
-            for a in angles:
+            for _angle in angles:
                 # Add distance and angle only if more than one is present
                 if len(distances) == 1 and len(angles) == 1:
                     full_measurement_name = p
@@ -592,7 +593,7 @@ def glcm_feature_map_ch(
     else:
         # if distances are int or float
         # store distances in a list, for compatibility with skimage.feature.graycomatrix
-        if isinstance(distances, int) or isinstance(distances, float):
+        if isinstance(distances, (int, float)):
             distances = [distances]
 
     # use default angles
@@ -601,7 +602,7 @@ def glcm_feature_map_ch(
     else:
         # if angles are int or float
         # store angles in a list, for compatibility with skimage.feature.graycomatrix
-        if isinstance(angles, int) or isinstance(angles, float):
+        if isinstance(angles, (int, float)):
             angles = [angles]
 
     # if mask is None, get the entire image as a mask
@@ -703,7 +704,7 @@ def glcm_feature_map_ch(
     # Get the coordinates of the mask (NOTE: if a mask is not passed, the mask becomes the entire image)
     rows, cols = np.nonzero(mask)  # only compute inside object
     # Iterate through the coordinates of the mask's pixels
-    for i, j in zip(rows, cols):
+    for i, j in zip(rows, cols, strict=False):
         # Get a patch of the input image centered on the pixel coordinate and of size window_shape
         patch = windows[i, j]
 
@@ -990,7 +991,7 @@ def glcm_feature_map(
 
 
 def glcm_object(
-    region,
+    region: RegionProperties,
     channel_index: int = -1,
     props: str | Sequence | None = None,
     distances: float | tuple | list | Sequence | None = None,
@@ -1398,14 +1399,16 @@ def parallel_glcm_feature_map(
     ]
     fmap = np.zeros(fmap_shape, **zeros_kwargs)
 
-    for label, bbox, channel_axis, fmap_local in results:
+    for _label, bbox, channel_index, fmap_local in results:
         minr, minc, maxr, maxc = bbox
-        fmap[minr:maxr, minc:maxc, channel_axis, :] += fmap_local
+        fmap[minr:maxr, minc:maxc, channel_index, :] += fmap_local
 
     return fmap
 
 
-def haralick_compute_feature_count(kwargs, n_channels):
+def haralick_compute_feature_count(
+    kwargs: Mapping[str, object], n_channels: int
+) -> tuple[int, bool | None]:
     """Get the number of feature functions computed by Haralick map helpers.
 
     Count features for `glcm_feature_map_ch`, `glcm_feature_map`, and
@@ -1545,10 +1548,10 @@ def haralick_prop_ch_map(
     # Iterate throught properties
     for p in props:
         # Iterate through distances
-        for d_pos, d in enumerate(distances):
+        for d_pos, _distance in enumerate(distances):
             # Iterate through angles - NOTE: the actual angle could be a decimal number, thus the position will be
             # reported in the name
-            for a_pos, a in enumerate(angles):
+            for a_pos, _angle in enumerate(angles):
                 # Link positional counter to property, distance and angle
                 output_dict[pos_counter] = f"{p}{sep}{d_pos}{sep}{a_pos}"
 
@@ -2076,9 +2079,6 @@ def measure_haralick_features(
             regionprops_kwargs=regionprops_kwargs,
             suffix="0",
         )
-
-        # Initialize a list to collect measurements
-        results = []
 
         # Iterate through channels in the haralick feature map - NOTE: channels are expected in the second last axis,
         # this is the output of parallel_glcm_feature_map

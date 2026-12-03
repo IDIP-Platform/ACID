@@ -18,13 +18,13 @@ def regionpros_extra_props() -> list[Callable[..., object]]:
     Returns functions, not measured values. Scikit-image calls them for each
     object and channel when supplied through extra_properties.
 
-    Returns:
+    Returns
     -------
     props : list[Callable[..., object]]
         Functions for median, skewness, lower and upper quartiles, median
         absolute deviation, and summed intensity, in that order.
 
-    Examples:
+    Examples
     --------
     >>> import numpy as np
     >>> from skimage.measure import regionprops_table

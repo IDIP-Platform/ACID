@@ -1,7 +1,7 @@
 | Python file (`src` relative) | Detected docstring style | Ruff findings | Refactorization status |
 |---|---|---:|---|
 | `acid/__init__.py` | NumPy | 0 | Implemented |
-| `acid/config/__init__.py` | Simple | 0 | Implemented |
+| `acid/config/__init__.py` | NumPy | 0 | Implemented |
 | `acid/config/loader.py` | NumPy | 0 | Implemented |
 | `acid/config/schema.py` | NumPy | 0 | Implemented |
 | `acid/config/snapshot.py` | NumPy | 0 | Implemented |

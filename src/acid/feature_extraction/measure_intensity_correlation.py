@@ -1,6 +1,8 @@
-from typing import Union
+"""Measure correlation coefficients between intensity images per label."""
+
 import numpy as np
 import pandas as pd
+
 from acid.utils.label_image_utils import permute_values_per_label
 
 
@@ -16,66 +18,101 @@ def measure_corr_coeff_per_label_single_pair(
     numeric_only: bool = True,
     **kwargs,
 ) -> pd.DataFrame | tuple:
-    """
-    measures the correlation coefficients between the intensity values of two images per label in the label image.
+    """Measure correlation coefficients between two intensity images per label.
 
-    The function calculates the correlation coefficients between the intensity values of two images per label in the label image.
-    If n_permutation is set to a value greater than 0, the function performs permutations of the pixel positions within each label and calculates
-    the mean and standard deviation of the correlation coefficients obtained after the permutation.
+    If `n_permutation` is set to a value greater than `0`, perform
+    permutations of the pixel positions within each label and calculate the
+    mean and standard deviation of the correlation coefficients obtained after
+    the permutation.
 
-    Inputs:
-    - intensity_image_stack: np.array. Must have at least 2 dimensions. The stack of intensity images to compare. Each image must have the same shape.
-    The images to compare are expected to be stacked along the specified axis. Images can have any number of dimensions.
+    Parameters
+    ----------
+    label_image : numpy.ndarray
+        Labels for each pixel in the intensity images. The shape must correspond
+        to that of the individual images to compare.
+    intensity_image_stack : numpy.ndarray
+        Stack of intensity images to compare. Must have at least two dimensions.
+        Each image must have the same shape. The images to compare are expected
+        to be stacked along `axis`. Images can have any number of dimensions.
+    axis : int, optional
+        Axis along which the intensity images are stacked. Default: `0`.
+    n_permutation : int, optional
+        Number of permutations to perform for the intensity values per label.
+        If `0`, no permutations are performed. Default: `0`.
+    ignore_index : bool, optional
+        Whether to ignore indexes when concatenating permutation
+        `pandas.Series` objects. This is meant to be `True`; the behavior is
+        not guaranteed if set to `False`. Default: `True`.
+    return_permutations : bool, optional
+        If `True`, return the individual permutations as a `pandas.DataFrame`
+        in addition to the main result. Default: `False`.
+    method : str or None, optional
+        Method to use for calculating the correlation coefficients. Can be
+        `'pearson'`, `'spearman'`, or `'kendall'`. Passed to
+        `pandas.DataFrame.corr`. With `None`, use `'spearman'`. Default: `None`.
+    min_periods : int, optional
+        Minimum number of observations required per label to have a valid result.
+        Passed to `pandas.DataFrame.corr`. If the number of observations is less
+        than `min_periods`, return `NaN`. Default: `1`.
+    numeric_only : bool, optional
+        Whether to include only numeric columns in the correlation calculation.
+        Passed to `pandas.DataFrame.corr`. Default: `True`.
+    **kwargs
+        Additional keyword arguments passed to `permute_values_per_label`.
 
-    - label_image: np.array. The shape must correspond to that of the individual images to compare. The labels for each pixel in the intensity images.
+    Returns
+    -------
+    correlation_series : pandas.Series
+        Returned when `n_permutation` is `0`. Correlation coefficients for each
+        label, indexed by label.
+    correlation_df : pandas.DataFrame
+        Returned when `n_permutation > 0`. Observed correlation coefficients
+        for each label and the mean and standard deviation of the correlation
+        coefficients obtained after permutation. Rows are labels; columns are:
 
-    - axis: int. Optional. Default 0. The axis along which the intensity images are stacked.
+        - `permuted_mean_{method}_coeff`: mean of the correlation coefficients
+          obtained after permutation of pixel positions within each label.
+        - `permuted_std_{method}_coeff`: standard deviation of the correlation
+          coefficients obtained after permutation of pixel positions within each
+          label.
+        - `{method}_coeff`: observed correlation coefficient for each label.
 
-    - n_permutation: int. Optional. Default 0. The number of permutations to perform for the intensity values per label.
-    If 0, no permutations are performed.
+        With `return_permutations=True`, return this as the first item of a tuple.
+    collection_permutation_df : pandas.DataFrame
+        Returned as the second tuple item when `n_permutation > 0` and
+        `return_permutations=True`. Correlation coefficients obtained for each
+        individual permutation. Each row corresponds to a label. With
+        `ignore_index=True`, individual permutation columns are numbered from
+        `0` to `n_permutation - 1`. The table also includes
+        `permuted_mean_{method}_coeff` and `permuted_std_{method}_coeff`.
 
-    - ignore_index: bool. Optional. Default True. Whether or not to ignore indexes when concatenating permutations pd.Series. NOTE: this is meant to be
-    True, the behaviour of the function is not guaranteed if set to False.
+    Notes
+    -----
+    All labels in `label_image` are treated equally, including `0`, irrespective
+    of whether a value corresponds to the background.
 
-    - return_permutations: bool. Optional. Default False. If True, the individual permutations are returned as pd.DataFrame in addition
-    to the main result.
+    This function calculates correlation coefficients using
+    `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.
 
-    - method: str or None. Optional. Default 'spearman'. The method to use for calculating the correlation coefficients. Can be 'pearson', 'spearman', or 'kendall'.
-    It is passed to pandas.DataFrame.corr() method.
+    The function assumes that `intensity_image_stack` has exactly two images
+    stacked along `axis`. If more than two images are provided, use only the
+    first two for the correlation calculation. If fewer than two images are
+    provided, raise an error.
 
-    - min_periods: int. Optional. Default 1. Minimum number of observations required per label to have a valid result.
-    This is passed to pandas.DataFrame.corr() method.
-    If the number of observations is less than min_periods, NaN is returned.
+    The function was not tested for images of one pixel.
 
-    - numeric_only: bool. Optional. Default True. Whether to include only numeric columns in the correlation calculation.
-    This is passed to pandas.DataFrame.corr() method.
-
-    - **kwargs: Additional keyword arguments passed to permute_values_per_label function.
-
-    Returns:
-    - If n_permutation is 0, returns a pd.Series with the correlation coefficients for each label. Rows are labels, columns are the correlation coefficients.
-    - If n_permutation > 0 and return_permutations is False, returns a pd.DataFrame with the observed correlation coefficients for each label and the
-    the mean and standard deviation of the correlation coefficients obtained after the permutation of the pixel positions within each label.
-    Rows are labels, columns are:
-        - f'permuted_mean_{method}_coeff': the mean of the correlation coefficients obtained after the permutation of the pixel positions within each label.
-        - f'permuted_std_{method}_coeff': the standard deviation of the correlation coefficients obtained after the permutation of the pixel positions within each label.
-        - {method}_coeff: the observed correlation coefficient for each label.
-    - If n_permutation > 0 and return_permutations is True, returns a tuple with:
-        - position-0. pd.DataFrame with the observed correlation coefficients for each label and the
-    the mean and standard deviation of the correlation coefficients obtained after the permutation of the pixel positions within each label (see above).
-        - position-1. pd.DataFrame with the correlation coefficients obtained per each individual permutations. Each row corresponds to a label, and
-        the columns are the correlation coefficients for each permutation.
-
-    NOTE: all labels in label image are threated equally, including 0, irrespective of the
-    the possibility that a value corresponds to the background.
-
-    NOTE: this function calculates correlation coeffients using pandas.DataFrame.corr() method. When there is no variation in the data NaN is returned.
-
-    NOTE: the function assumes that the intensity_image_stack has exactly 2 images to compare and are stacked along axis.
-    If more than 2 images are provided, only the first two images are used for the correlation calculation.
-    If less than 2 images are provided, an error is raised.
-
-    NOTE: the function was not tested for images of 1 pixel.
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_intensity_correlation import (
+    ...     measure_corr_coeff_per_label_single_pair,
+    ... )
+    >>> labels = np.ones((2, 2), dtype=int)
+    >>> image = np.arange(4, dtype=float).reshape(2, 2)
+    >>> images = np.stack((image, image * 2))
+    >>> correlation_series = measure_corr_coeff_per_label_single_pair(labels, images)
+    >>> correlation_series.round(6).tolist()
+    [1.0]
     """
     # set default method
     if method is None:
@@ -195,75 +232,117 @@ def measure_corr_coeff_per_label(
     sep: str | None = None,
     **kwargs,
 ) -> pd.DataFrame | tuple:
+    """Measure correlation coefficients per label for all image pairs in a stack.
+
+    Given a stack of intensity images and a label image, measure the correlation
+    coefficients between the intensity values for each label and all image pairs.
+
+    If `n_permutation` is set to a value greater than `0`, perform
+    permutations of the pixel positions within each label and calculate the
+    mean and standard deviation of the correlation coefficients obtained after
+    the permutation.
+
+    Parameters
+    ----------
+    label_image : numpy.ndarray
+        Labels for each pixel in the intensity images. The shape must correspond
+        to that of the individual images to compare.
+    intensity_image_stack : numpy.ndarray
+        Stack of intensity images to compare. Must have at least two dimensions.
+        Each image must have the same shape. The images to compare are expected
+        to be stacked along `axis`. Images can have any number of dimensions.
+    axis : int, optional
+        Axis along which the intensity images are stacked. Default: `0`.
+    n_permutation : int, optional
+        Number of permutations to perform for the intensity values per label.
+        If `0`, no permutations are performed. Default: `0`.
+    ignore_index : bool, optional
+        Whether to ignore indexes when concatenating permutation
+        `pandas.Series` objects. This is meant to be `True`; the behavior is
+        not guaranteed if set to `False`. Default: `True`.
+    return_permutations : bool, optional
+        If `True`, return the individual permutations as a `pandas.DataFrame`
+        in addition to the main result. Default: `False`.
+    method : str or None, optional
+        Method to use for calculating the correlation coefficients. Can be
+        `'pearson'`, `'spearman'`, or `'kendall'`. Passed to
+        `pandas.DataFrame.corr`. With `None`, use `'spearman'`. Default: `None`.
+    min_periods : int, optional
+        Minimum number of observations required per label to have a valid result.
+        Passed to `pandas.DataFrame.corr`. If the number of observations is less
+        than `min_periods`, return `NaN`. Default: `1`.
+    numeric_only : bool, optional
+        Whether to include only numeric columns in the correlation calculation.
+        Passed to `pandas.DataFrame.corr`. Default: `True`.
+    sep : str or None, optional
+        String used to separate the channels from the rest of the column name
+        in the output DataFrame. With `None`, use `"_"`. Default: `None`.
+    **kwargs
+        Additional keyword arguments passed to `permute_values_per_label`.
+
+    Returns
+    -------
+    corr_coeff_df : pandas.DataFrame
+        Correlation coefficients for each label and image pair. Rows are labels.
+        With `n_permutation=0`, columns have the syntax
+        `{method}_coeff{sep}{int0}_{int1}`, where `method` is the correlation
+        method and `int0` and `int1` are the image indices along `axis`.
+
+        With `n_permutation > 0`, include the observed correlation coefficients
+        and the mean and standard deviation of the coefficients obtained after
+        permutation of pixel positions within each label. For each image pair,
+        columns are:
+
+        - `permuted_mean_{method}_coeff{sep}{int0}_{int1}`: mean of the
+          correlation coefficients obtained after permutation within each label.
+        - `permuted_std_{method}_coeff{sep}{int0}_{int1}`: standard deviation of
+          the correlation coefficients obtained after permutation within each
+          label.
+        - `{method}_coeff{sep}{int0}_{int1}`: observed correlation coefficient
+          for each image pair.
+
+        With `return_permutations=True`, return this as the first item of a tuple.
+        It contains the same results as with `return_permutations=False`.
+    permutation_df : pandas.DataFrame
+        Returned as the second tuple item when `n_permutation > 0` and
+        `return_permutations=True`. Correlation coefficients obtained for each
+        individual permutation and image pair. Each row corresponds to a label.
+        With `ignore_index=True`, individual permutation columns have the
+        syntax `{permutation}{sep}{int0}_{int1}`, where `permutation` ranges
+        from `0` to `n_permutation - 1`, and `int0` and `int1` are the image
+        indices along `axis`. For each image pair, the table also includes
+        `permuted_mean_{method}_coeff{sep}{int0}_{int1}` and
+        `permuted_std_{method}_coeff{sep}{int0}_{int1}`. The pair suffix is
+        appended to every column, including the summary columns.
+
+    Notes
+    -----
+    All labels in `label_image` are treated equally, including `0`, irrespective
+    of whether a value corresponds to the background.
+
+    This function calculates correlation coefficients using
+    `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.
+
+    The function assumes that `intensity_image_stack` has at least two images
+    stacked along `axis`. If fewer than two images are provided, raise an error.
+
+    The function was not tested for images of one pixel.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from acid.feature_extraction.measure_intensity_correlation import (
+    ...     measure_corr_coeff_per_label,
+    ... )
+    >>> labels = np.ones((2, 2), dtype=int)
+    >>> image = np.arange(4, dtype=float).reshape(2, 2)
+    >>> images = np.stack((image, image * 2, -image))
+    >>> corr_coeff_df = measure_corr_coeff_per_label(labels, images)
+    >>> corr_coeff_df.columns.tolist()
+    ['spearman_coeff_0_1', 'spearman_coeff_0_2', 'spearman_coeff_1_2']
+    >>> corr_coeff_df.round(6).iloc[0].tolist()
+    [1.0, -1.0, -1.0]
     """
-    Given a stack of intensity images and a label image, for each label in the label image and for all the image-pairs in a stack, this function measures
-    the correlation coefficients between the intensity values.
-    If n_permutation is set to a value greater than 0, the function performs permutations of the pixel positions within each label and calculates
-    the mean and standard deviation of the correlation coefficients obtained after the permutation.
-
-    Inputs:
-    - intensity_image_stack: np.array. Must have at least 2 dimensions. The stack of intensity images to compare. Each image must have the same shape.
-    The images to compare are expected to be stacked along the specified axis. Images can have any number of dimensions.
-
-    - label_image: np.array. The shape must correspond to that of the individual images to compare. The labels for each pixel in the intensity images.
-
-    - axis: int. Optional. Default 0. The axis along which the intensity images are stacked.
-
-    - n_permutation: int. Optional. Default 0. The number of permutations to perform for the intensity values per label.
-    If 0, no permutations are performed.
-
-    - ignore_index: bool. Optional. Default True. Whether or not to ignore indexes when concatenating permutations pd.Series. NOTE: this is meant to be
-    True, the behaviour of the function is not guaranteed if set to False.
-
-    - return_permutations: bool. Optional. Default False. If True, the individual permutations are returned as pd.DataFrame in addition
-    to the main result.
-
-    - method: str or None. Optional. Default 'spearman'. The method to use for calculating the correlation coefficients. Can be 'pearson', 'spearman', or 'kendall'.
-    It is passed to pandas.DataFrame.corr() method.
-
-    - min_periods: int. Optional. Default 1. Minimum number of observations required per label to have a valid result.
-    This is passed to pandas.DataFrame.corr() method.
-    If the number of observations is less than min_periods, NaN is returned.
-
-    - numeric_only: bool. Optional. Default True. Whether to include only numeric columns in the correlation calculation.
-    This is passed to pandas.DataFrame.corr() method.
-
-    - sep. str or None. Optional. Default '_'. The string to use for separating the channels from the rest of the column name in the output dataframe.
-
-    - **kwargs: Additional keyword arguments passed to permute_values_per_label function.
-
-    Returns:
-    - If n_permutation is 0, returns a pd.DataFrame with the correlation coefficients for each label and image pair.
-    Rows are labels, columns have the following syntax: {method}_coeff{sep}{int0}_{int1} where method is the correlation method used and int0 and int1 are the
-    indexes of the images used for the measurement along the specified axis.
-    - If n_permutation > 0 and return_permutations is False, returns a pd.DataFrame with the observed correlation coefficients for each label and the
-    the mean and standard deviation of the correlation coefficients obtained after the permutation of the pixel positions within each label is returned
-    per each image pair.
-    Rows are labels, columns are (per each image pair):
-        - permuted_mean_{method}_coeff{sep}{int0}_{int1}: the mean of the correlation coefficients obtained after the permutation of the pixel positions within each label.
-        - permuted_std_{method}_coeff{sep}{int0}_{int1}: the standard deviation of the correlation coefficients obtained after the permutation
-        of the pixel positions within each label.
-        - {method}_coeff{sep}{int0}_{int1}: the observed correlation coefficient for each pair of images.
-    - If n_permutation > 0 and return_permutations is True, returns a tuple with:
-        - position-0. pd.DataFrame with the observed correlation coefficients for each label and the
-    the mean and standard deviation of the correlation coefficients obtained after the permutation of the pixel positions within each label (this is
-    the exact same output of setting return_permutation False - see above -).
-        - position-1. pd.DataFrame with the correlation coefficients obtained per each individual permutations. Each row corresponds to a label, and
-        the columns are the correlation coefficients for each permutation and each image pair. The syntax of the columns is:
-        {int0}{sep}{int1}_{int2} where int0 is the permutation number and int0 and int1 are the indexes of the images used for the measurement along
-        the specified axis.
-
-    NOTE: all labels in label image are threated equally, including 0, irrespective of the
-    the possibility that a value corresponds to the background.
-
-    NOTE: this function calculates correlation coeffients using pandas.DataFrame.corr() method. When there is no variation in the data NaN is returned.
-
-    NOTE: the function assumes that the intensity_image_stack has at least 2 images to compare and are stacked along axis.
-    If less than 2 images are provided, an error is raised.
-
-    NOTE: the function was not tested for images of 1 pixel.
-    """
-
     # set default method and sep
     if method is None:
         method = "spearman"

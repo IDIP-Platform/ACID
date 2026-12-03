@@ -1,5 +1,6 @@
 ::: acid
     options:
+      docstring_style: numpy
       members: null
       show_submodules: false
       summary:

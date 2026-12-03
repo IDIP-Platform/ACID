@@ -54,7 +54,7 @@ and any checks skipped or blocked. Never claim a check passed unless it ran.
   change. Do not reformat unrelated modules as part of a functional change.
 - Fix reported issues instead of adding broad ignores. If a suppression is
   necessary, scope it narrowly and explain why.
-- Write Python docstrings in Google style.
+- Write Python docstrings in NumPy style.
 
 ## Pre-commit
 

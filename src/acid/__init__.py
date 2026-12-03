@@ -2,9 +2,11 @@
 
 ACID supports fixed-sample microscopy workflows for a dengue study. Its
 subpackages separate configuration, preparation, processing, quality control,
-segmentation, measurement, and orchestration.
+segmentation, measurement, and orchestration. Subpackages are not imported
+eagerly.
 
-Subpackages are not imported eagerly. Read acquisition axes by name and
-preserve their metadata. Stages that cannot handle multiple time points must
-reject them before writing derived results.
+Notes
+-----
+Read acquisition axes by name and preserve their metadata. Stages that cannot
+handle multiple time points must reject them before writing derived results.
 """

@@ -13,11 +13,12 @@ The settings and their defaults are defined in ``default.yaml``; this module
 declares validation types and path locations, not default values.
 
 Examples:
-    >>> from acid.config import schema
-    >>> schema.FIELD_TYPES["channel_axis"] == (int,)
-    True
-    >>> "shared.paths.extracted_fov_dir" in schema.PATH_FIELDS
-    True
+--------
+>>> from acid.config import schema
+>>> schema.FIELD_TYPES["channel_axis"] == (int,)
+True
+>>> "shared.paths.extracted_fov_dir" in schema.PATH_FIELDS
+True
 """
 
 # Explicit field contracts; all other declared leaf fields contain text.

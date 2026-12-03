@@ -11,34 +11,45 @@ def ensure_config_snapshot(config: DictConfig) -> Path:
     Save shared.output_root/config.resolved.yaml, creating missing parents.
     Compare all resolved settings with sorted keys; never replace an existing snapshot.
 
-    Args:
-        config: Resolved experiment settings; not modified.
+    Parameters
+    ----------
+    config : DictConfig
+        Resolved experiment settings; not modified.
 
     Returns:
-        Path: Existing or newly created snapshot file.
+    -------
+    Path
+        Existing or newly created snapshot file.
 
     Raises:
-        ValueError: Existing settings differ; choose a new experiment ID or output root.
-        OSError: A snapshot or directory cannot be read or written.
-        omegaconf.errors.OmegaConfBaseException: Settings cannot be resolved or serialized.
-        yaml.YAMLError: Existing snapshot YAML is malformed.
+    ------
+    ValueError
+        Existing settings differ; choose a new experiment ID or output root.
+    OSError
+        A snapshot or directory cannot be read or written.
+    omegaconf.errors.OmegaConfBaseException
+        Settings cannot be resolved or serialized.
+    yaml.YAMLError
+        Existing snapshot YAML is malformed.
 
     Examples:
-        >>> from pathlib import Path
-        >>> from tempfile import TemporaryDirectory
-        >>> from acid.config import ensure_config_snapshot, load_config
-        >>> with TemporaryDirectory() as directory:
-        ...     folder = Path(directory) / "configs"
-        ...     folder.mkdir()
-        ...     source = folder / "demo.yaml"
-        ...     _ = source.write_text("experiment: {id: demo}\n", encoding="utf-8")
-        ...     snapshot_path = ensure_config_snapshot(load_config(source))
-        ...     print(snapshot_path.name)
-        config.resolved.yaml
+    --------
+    >>> from pathlib import Path
+    >>> from tempfile import TemporaryDirectory
+    >>> from acid.config import ensure_config_snapshot, load_config
+    >>> with TemporaryDirectory() as directory:
+    ...     folder = Path(directory) / "configs"
+    ...     folder.mkdir()
+    ...     source = folder / "demo.yaml"
+    ...     _ = source.write_text("experiment: {id: demo}\n", encoding="utf-8")
+    ...     snapshot_path = ensure_config_snapshot(load_config(source))
+    ...     print(snapshot_path.name)
+    config.resolved.yaml
 
     Notes:
-        Missing snapshots are recreated beside existing results; this does not
-        establish those results' provenance or prevent later output overwrites.
+    -----
+    Missing snapshots are recreated beside existing results; this does not
+    establish those results' provenance or prevent later output overwrites.
     """
     output_dir = Path(config.shared.output_root)
     snapshot_path = output_dir / "config.resolved.yaml"

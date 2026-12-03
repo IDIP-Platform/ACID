@@ -2,9 +2,9 @@
 |---|---|---:|---|
 | `acid/__init__.py` | NumPy | 0 | Implemented |
 | `acid/config/__init__.py` | Simple | 0 | Implemented |
-| `acid/config/loader.py` | Google | 0 | Implemented |
-| `acid/config/schema.py` | Simple | 0 | Implemented |
-| `acid/config/snapshot.py` | Google | 0 | Implemented |
+| `acid/config/loader.py` | NumPy | 0 | Implemented |
+| `acid/config/schema.py` | NumPy | 0 | Implemented |
+| `acid/config/snapshot.py` | NumPy | 0 | Implemented |
 | `acid/data_preparation/__init__.py` | Simple | 0 | Implemented |
 | `acid/data_preparation/configured_split.py` | Google | 0 | Implemented |
 | `acid/data_preparation/format_str.py` | Google | 0 | Implemented |

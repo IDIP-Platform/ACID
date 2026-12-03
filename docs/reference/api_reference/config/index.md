@@ -1,5 +1,6 @@
 ::: acid.config
     options:
+      docstring_style: numpy
       members:
         - loader
         - schema

@@ -1,3 +1,9 @@
+"""Measure structure tensor eigenvalues and anisotropy in labelled images.
+
+Use `MeasureStructureTensor` for object measurements across spatial
+smoothing scales and, when specified, image channels.
+"""
+
 import numpy as np
 import pandas as pd
 from skimage.feature import structure_tensor, structure_tensor_eigenvalues
@@ -6,250 +12,64 @@ from skimage.measure import regionprops_table
 
 
 class MeasureStructureTensor:
-    """
-    NOTE: this class will be changed in the future to avoid the repetition of the functions measure_obj_struct_tensor_eigenval_single_image_sigma,
-    measure_object_anisotropy_single_sigma_image and (potentially) rename_columns.
-    It could also change to make num_sigma, sigma_max and sigma_min names and behavior closer to MeasureHessianMatrix class.
+    """Measure structure tensor eigenvalues and anisotropy within labelled objects.
+
+    The structure tensor describes how strong and how correlated the local
+    intensity gradients are along the image axes. Its eigenvectors define a
+    local coordinate frame, with one axis aligned with the strongest gradient
+    direction. Its eigenvalues describe gradient strength in that frame.
+    For a 2D image, two large eigenvalues indicate a corner, one large and one
+    small eigenvalue indicate an edge, and two small eigenvalues indicate a
+    flat region. There is one eigenvalue per spatial dimension.
+
+    Use `measure_obj_struct_tensor_eigenval` to summarize eigenvalues and
+    `measure_object_anisotropy` to summarize their per-pixel ratios. The other
+    methods provide building blocks for these workflows.
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Input image to analyze. For multichannel measurements, specify the
+        channel `axis` in the measurement method. The constructor stores the
+        array by reference without copying or validating it.
+
+    Attributes
+    ----------
+    image : numpy.ndarray
+        Input image retained by reference. Changes to the supplied array are
+        visible through this attribute.
+
+    See Also
+    --------
+    measure_obj_struct_tensor_eigenval : Summarize eigenvalues by object.
+    measure_object_anisotropy : Summarize per-pixel eigenvalue ratios by object.
+
+    Notes
+    -----
+    The measurement workflows use `skimage.measure.regionprops_table` for
+    2D or 3D spatial images, optionally with a separate channel axis. The
+    low-level tensor calculations are distinct from these region-measurement
+    constraints. Arrays carry no named-axis metadata here: specify channels
+    explicitly and provide spatial images rather than treating a time axis
+    as a spatial dimension.
+
+    Possible future changes include reducing repeated implementations of
+    `measure_obj_struct_tensor_eigenval_single_image_sigma`,
+    `measure_object_anisotropy_single_image_sigma`, and `rename_columns`, and
+    aligning `min_sigma`, `max_sigma`, and `num_sigma` with
+    `MeasureHessianMatrix`. These are design considerations, not current
+    behavior.
+
+    For implementation details, see the
+    [`structure_tensor` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor),
+    [`structure_tensor_eigenvalues` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues),
+    [`regionprops_table` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table),
+    and [`erosion` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
 
-    The two relevant methods are measure_obj_struct_tensor_eigenval and measure_object_anisotropy. These are the last 2 methods at the bottom of the class. All the rest of the methods are
-    building blocks for these two methods and their results can be obtained using measure_obj_struct_tensor_eigenval and measure_object_anisotropy.
-
-    ========= ========= =========
-    Intuition:
-    The structure tensors of an image are the raw gradient statistics in the image axes. AKA: how strong and
-    how correlated is the intensity gradient along the axes of the image.
-
-    The eigenvalues/vectors are the same information, but rotated into the best-fitting local
-    coordinate frame where one axis aligns with the strongest gradient direction.
-
-    For this reason, for a 2D image:
-    - the structure tensors capture the local gradient orientation and strength.
-    - their eigenvalues (aka the eigenvalues of their eigenvectors) tell:
-        - if both are large -> there is a corner (strong gradient in all directions).
-        - one large and one small -> there is an edge (strong gradient only in one direction).
-        - both small -> there is a flat region.
-
-    ========= ========= =========
-
-    measure_obj_struct_tensor_eigenval: given an image (passed to __init__) and corresponding labelled objects (label_image) measures the statistics (by default mean, max, min and std) of the intensity distribution
-    of the structure tensor eigenvalues for each labelled object in a label image. Precisely:
-
-    1) the structure tensor eigenvalues (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor and
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues) are calculated per each pixel of the image.
-    The output of this step is an image stack (eigen_stack), where each channel corresponds to one of the eigenvalues.
-
-    2) The labelled objects in label_image are eroded using the the parameters specified in erosion_kwargs. By default, a disk-shaped structuring element of radius 9 is used.
-
-    3) The measurements are computed from the eigen_stack by applying the regionprops_table function (https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table)
-    from skimage.measure to extract the relevant statistics for each eroded labelled object. NOTE: as the measurements are computed using regionprops_tables, any measurement compatible with regionprops_table can be
-    extracted, including extra_properties. Any argument accepted by regionprops_table can be passed to the argument regionprops_kwargs of the method.
-
-    4) The measurements are returned as a pandas dataframe. The dataframe structure and layout matches regionprops output: rows correspond to labelled objects, columns correspond to measurements. If image has
-    multiple channels, the measurements are returned for each channel separately and the channel index is indicated as the last number of the column name. The method uses '-' as default separator for the
-    channel index in the column name. The separator can be changed by passing a different value to regionprops_kwargs. NOTE: if '_' is used as separator the output might be wrong. The method does not
-    return an error but raises a warning.
-
-
-    The structure tensor eigenvalues are measurements of the intensity gradient (aka the steepness of the intensity change) in a neighbourhood of a pixel. The highest the eigenvalue, the strongest the intensity change.
-    There are as many structure tensor eigenvalues as dimensions of the image. If a pixel has a prevalent eigenvalue it indicates that in its neighbourhood there is a prevalent orientation of the intensity change. In
-    other words, there is an edge-like pattern.
-
-    ========= ========= =========
-
-    measure_object_anisotropy: given an image (passed to __init__) and corresponding labelled objects (label_image) measures the statistics (by default mean, max, min and std) of the intensity distribution
-    of the ratio between each structure tensor eigenvalues for each labelled object in a label image. Such ration is an indication of the
-    signal anisotropy for the object (https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html). The intensity signal is anisotropic if there is a prevalent
-    direction along which it changes, for example in the case of striped patterns. The method, precisely:
-
-    1) the structure tensor eigenvalues (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor and
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues) are calculated per each pixel of the image.
-    The output of this step is an image stack (eigen_stack), where each channel corresponds to one of the eigenvalues.
-
-    2) The image structure eigenvalues are divided with each others. The division always uses a higher eigenvalue as the numerator and a smaller eigenvalue as denominator, and it is progressively computed by
-    iterating through the eigenvalues from the highest to the lowest and pairing them with the remaining, lower eigenvalues from the highest to the lowest. For example, with 4 eigenvalues (eig1, eig2, eig3, eig4) the
-    following ratios are computed, in order: eig1/eig2, eig1/eig3, eig1/eig4, eig2/eig3, eig2/eig4 and eig3/eig4. The output of this step is an image stack (eigen_ratio_stack),
-    where each channel corresponds to one of the eigenvalue ratio.
-
-    3) The labelled objects in label_image are eroded using the the parameters specified in erosion_kwargs. By default, a disk-shaped structuring element of radius 9 is used.
-
-    4) The measurements are computed from the eigen_ratio_stack by applying the regionprops_table function (https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table)
-    from skimage.measure to extract the relevant statistics for each eroded labelled object. NOTE: as the measurements are computed using regionprops_tables, any measurement compatible with regionprops_table can be
-    extracted, including extra_properties. Any argument accepted by regionprops_table can be passed to the argument regionprops_kwargs of the method. NOTE: as the measurements are computed on per-pixel eigenvalue
-    ratio, the output of this method is different than what would be obtained by dividing the measurements of measure_obj_struct_tensor_eigenval.
-
-    5) The measurements are returned as a pandas dataframe. The dataframe structure and layout matches regionprops output: rows correspond to labelled objects, columns correspond to measurements.
-    If image has multiple channels, the measurements are returned for each channel separately and the channel index is indicated as the last number of the column name. The method uses '-' as default separator for the
-    channel index in the column name. The separator can be changed by passing a different value to regionprops_kwargs. NOTE: if '_' is used as separator the output might be wrong. The method does not
-    return an error but raises a warning.
-
-    ========= ========= =========
-
-    NOTE:
-
-    - the measurements which are returned by measure_obj_struct_tensor_eigenval and measure_object_anisotropy are obtained by aggregating the pixels of each object in label_image.
-    In addition, the default behaviour is to erode the object before computing the measurements and using a disk-shaped structuring element of radius 9 as footprint.
-    This behaviour is done to counteract the influence of the object boundaries on the measurements for small sigma, as the a relatively strong
-    intensity gradient is expected at the object boundaries (between object and background). However, this behaviour can cause the loss of small objects as well as
-    errors if the footprint dimensions don't match the number of dimensions of label_image. This behaviour can be controlled using the parameter erosion_kwargs,
-    which takes all the keyword arguments for the erosion function (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
-
-    - The size of the neighbourhood for which the intensity gradient is calculated can be indicated using a parameter called sigma. Both measure_obj_struct_tensor_eigenval and measure_object_anisotropy return measurements
-    for a range of sigmas, if provided. Such a range can be specified using the parameters min_sigma, max_sigma and num_sigma to specify, respectively, the smallest, largest and number of equally spaced steps
-    for the sigma range. This behaviour is similar to the behaviour of sigma in https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor and
-    https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues
-
-    - If the image to analyze has multiple channels, it is possible to specify the position of the channel axis (parameter axis). In this case label_image must have the same shape of each individual channel.
-    In this case, both for measure_obj_struct_tensor_eigenval and measure_object_anisotropy the results are returned per each sigma (if provided) and per each channel. The methods follow regionprops convention, thus
-    the channel index is indicated as the last number of the column name. Also, the method uses '-' as default separator for the
-    channel index in the column name. The separator can be changed by passing a different value to regionprops_kwargs. NOTE: if '_' is used as separator the output might be wrong. The method does not
-    return an error but raises a warning. When multiple sigmas are provided and multiple channels are present, the output column names will include sigma index in the specified range as the second last number and the
-    channel index as the last number. The channel index is further recognized as separated by the specified separator (regionprops_kwargs['separator']). The sigma index is returned instead of the actual sigma value as,
-    as reported below, a number of formats are possible for sigma values including iterables and floats.
-
-    - The input image can theoretically have n-dimensions. It has been tested on 2D images, 2D images with multiple channels, 3D images and 3D images with multiple channels. Due to the default setting of erosion
-    (see erosion_kwargs below), the default setting will return an error when working with images with more than 2 spatial dimensions (this error does not involve 2D images with multiple channels),
-    one should pass a structuring element for erosion which matches the number of dimensions of the input image (or image channels), or don't pass
-    any structural element, in which case the default behaviour follows skimage.morphology.erosion (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
-
-    ========= ========= =========
-
-    __init__ Inputs:
-    - image: The input image to analyze, as a NumPy array.
-
-    ========= ========= =========
-
-    measure_obj_struct_tensor_eigenval Inputs:
-
-    - label_image. The label image to analyze, as a NumPy array. If axis is None, label_image must have the same shape as image.
-    If axis is not None, label_image must have the same shape as image channels.
-
-    - min_sigma. int, float, tuple, list or None. Optional, default None. The minimum sigma value for the structure tensor. Ref to below for the options to be passed and default behaviour.
-
-    - max_sigma. int, float, tuple, list or None. Optional, default None. The maximum sigma value for the structure tensor. Ref to below for the options to be passed and default behaviour.
-
-    - num_sigma. int, float or None. Optional, default None. The number of sigma values to compute. Ref to below for the options to be passed and default behaviour.
-
-    - struct_tens_kwargs. dict or None. Optional, default {} (empty dictionary). Keyword arguments for the structure tensor function. All parameters skimage.feature.structure_tensor's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor)
-    EXCEPT FOR 'sigma', can be passed to this dictionary as key-value pairs. 'sigma' must be specified using min_sigma, max_sigma and num_sigma.
-
-    - erosion_kwargs. dict or None. Optional, default {'footprint':disk(9)}. Keyword arguments for the erosion function. All parameters skimage.morphology.erosion's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion)
-    can be passed to this dictionary as key-value pairs. NOTE: the default setting is can only be used for eroding a 2D image. For eroding images with higher dimensions one should
-    pass a structuring element which matches the number of dimensions of the input image (or image channels), or no structural element, in which case the default behaviour
-    follows skimage.morphology.erosion (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
-
-    - regionprops_kwargs. dict or None. Optional, default {'properties':['label', 'intensity_mean', 'intensity_max', 'intensity_min', 'intensity_std'], 'separator':'-'}. Keyword arguments for the regionprops function.
-    All parameters skimage.measure.regionprops's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops) can be passed to this dictionary as key-value pairs. These
-    include properties to measure and extra_properties to measure.
-    NOTE: if 'properties' is passed to regionprops_kwargs, it must include 'label'. NOTE: if 'separator' is passed to regionprops_kwargs and it is '_', the behavior of the function is not guaranteed (a warning is printed)
-
-    - erosion_warning. bool. Optional, default True. If True, a warning will be issued if the erosion operation removes any labelled object in label_image.
-
-    - renaming_kwargs. dict or None. Optional, default {'keep_column':('label'),'measurement_pos':0,'ch_pos':-1}. Keyword arguments used for renaming columns in the output DataFrame. NOTE: the list associated to 'keep_column'
-    must contain 'label'.
-
-    ========= ========= =========
-
-    measure_object_anisotropy Inputs:
-
-    NOTE: all but 'eigen_ratio_kwargs' are identical to measure_obj_struct_tensor_eigenval inputs. 'measure_obj_struct_tensor_eigenval' is roughly identical to 'struct_tens_kwargs'.
-
-    - label_image. The label image to analyze, as a NumPy array. If axis is None, label_image must have the same shape as image.
-    If axis is not None, label_image must have the same shape as image channels.
-
-    - min_sigma. int, float, tuple, list or None. Optional, default None. The minimum sigma value for the structure tensor. Ref to below for the options to be passed and default behaviour.
-
-    - max_sigma. int, float, tuple, list or None. Optional, default None. The maximum sigma value for the structure tensor. Ref to below for the options to be passed and default behaviour.
-
-    - num_sigma. int, float or None. Optional, default None. The number of sigma values to compute. Ref to below for the options to be passed and default behaviour.
-
-    - erosion_kwargs. dict or None. Optional, default {'footprint':disk(9)}. Keyword arguments for the erosion function. All parameters skimage.morphology.erosion's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion)
-    can be passed to this dictionary as key-value pairs. NOTE: the default setting is can only be used for eroding a 2D image. For eroding images with higher dimensions one should
-    pass a structuring element which matches the number of dimensions of the input image (or image channels), or no structural element, in which case the default behaviour
-    follows skimage.morphology.erosion (https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
-
-    - regionprops_kwargs. dict or None. Optional, default {'properties':['label', 'intensity_mean', 'intensity_max', 'intensity_min', 'intensity_std'], 'separator':'-'}. Keyword arguments for the regionprops function.
-    All parameters skimage.measure.regionprops's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops) can be passed to this dictionary as key-value pairs.
-    These include properties to measure and extra_properties to measure. NOTE: if 'properties' is passed to regionprops_kwargs, it must include 'label'. NOTE: if 'separator' is passed to regionprops_kwargs and it is '_',
-    the behavior of the function is not guaranteed (a warning is printed)
-
-    - eigen_ratio_kwargs. dict or None. Optional, default {'eps':1.e-6, 'sep':'_'}. Keyword arguments for the structure_tensor_eigenval_ratio.
-    NOTE: as the structure tensor and relative eigenvalues are calculated within the structure_tensor_eigenval_ratio function, their parameters must be specified using this function. Precisely,
-    all skimage.feature.structure_tensor's parameters (https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor)
-    EXCEPT FOR 'sigma', can be passed to this dictionary as the following key-value pair: 'kwargs':{'structure_tensor_parameter_1':value, 'structure_tensor_parameter_2':value, ...}.
-    ALSO NOTE: if 'eps' is passed to eigen_ratio_kwargs, it must be different than 0.
-
-    - erosion_warning. bool. Optional, default True. If True, a warning will be issued if the erosion operation removes any labelled object in label_image.
-
-    - renaming_kwargs. dict or None. Optional, default {'keep_column':('label'),'measurement_pos':0,'ch_pos':-1}. Keyword arguments used for renaming columns in the output DataFrame. NOTE: the list associated to 'keep_column'
-    must contain 'label'.
-
-    ========= ========= =========
-
-    measure_obj_struct_tensor_eigenval Output:
-
-    pd.DataFrame. The dataframe structure and layout matches regionprops output: rows correspond to labelled objects in label_image, columns correspond to measurements. Per each image channel, per each sigma, the
-    properties indicated in regionprops_kwargs (using the 'properties' and 'extra_properties' parameters) are computed per each channel eigenvalue.
-
-    If image has multiple channels, the channel index is indicated as the last number of the column name. It is separated from the rest of the column name by the string indicated in
-    regionprops_kwarg['separator'].
-
-    If multiple sigmas are measured, the sigma index in the specified range is the second last number in the column name and the channel index is the last number.
-    The sigma index is returned instead of the actual sigma value as, as reported below, a number of formats are possible for sigma values including iterables and floats.
-
-    ========= ========= =========
-
-    measure_object_anisotropy Output:
-
-    pd.DataFrame. The dataframe structure and layout matches regionprops output: rows correspond to labelled objects in label_image, columns correspond to measurements. Per each image channel, per each sigma, the
-    properties indicated in regionprops_kwargs (using the 'properties' and 'extra_properties' parameters) are computed per each ratio of channel eigenvalue pair (see point 2 above for eigenvalue pairing).
-
-    If image has multiple channels, the channel index is indicated as the last number of the column name. It is separated from the rest of the column name by the string indicated in
-    regionprops_kwarg['separator'].
-
-    If multiple sigmas are measured, the sigma index in the specified range is the second last number in the column name and the channel index is the last number.
-    The sigma index is returned instead of the actual sigma value as, as reported below, a number of formats are possible for sigma values including iterables and floats.
-
-    If the input image (or image channel) has more than 2 dimensions, the indeces of the eigenvalue pair for which the ratio is calculated are included in the column name. The numerator and denominator indeces are,
-    respectively, the fourth and third to the last numbers in the column name.
-
-    ========= ========= =========
-    min_sigma, max_sigma and num_sigma behaviour (also ref to https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor):
-
-    - num_sigma must be an int or float or None.
-
-    - min_sigma and max_sigma can be:
-        - both None. In in this case, a tuple of 1s per each dimension of the image is passed to skimage.feature.structure_tensor sigma. num_sigma is ignored.
-
-        - one None and the second a single value (int or float). In this case a tuple with the indicated value (irrespective of whether it is min_sigma or max_sigma) per each dimension of the image is passed to
-        skimage.feature.structure_tensor sigma. num_sigma is ignored.
-
-
-        - one None and the second a sequence of values (list or tuple). In this case the sequence of values must match the number of dimensions of the image to process (or channel).
-        The sequence is transformed to a tuple passed to skimage.feature.structure_tensor sigma. num_sigma is ignored.
-
-        - both single values (int or float). In this case min_sigma must be smaller than max_sigma. The following behaviour depends on num_sigma:
-
-            - if num_sigma is None. Measurements are calculated, independently for min_sigma and max_sigma. Each of the measurement follows the same rule of "one None and the second a single value (int or float)" (see above).
-            The output dataframe will include both measurements. The sigma index in column names (see above) will be from min_sigma to max_sigma: 0 for min_sigma measurements and 1 for max_sigma measurements.
-
-            - if num_sigma is not None. First the linspace between min_sigma and max_sigma with num_sigma number of steps is calculated (https://numpy.org/devdocs/reference/generated/numpy.linspace.html).
-            Secondly, measurements are calculated, independently per each sigma in the linspace. Each of the measurement follows the same rule of "one None and the second a single value (int or float)" (see above).
-            The output dataframe will include measurements for all sigmas in the linspace. The sigma index in column names (see above) will be from min_sigma to max_sigma: 0 is the index of min_sigma measurements
-            and the highest index is the index for max_sigma measurements, with all progressively increasing indeces matching the progression in the linspace.
-
-        - both sequences of values (list, tuple). In this case both min_sigma and max_sigma must have a number of values matching the number of dimensions of the image (or image channel). In addition,
-        each i-th value in min_sigma must be smaller or equal to the corresponding i-th value in max_sigma. Finally, min_sigma and max_sigma must be different. The following behaviour depends on num_sigma:
-
-            - if num_sigma is None. Measurements are calculated, independently for min_sigma and max_sigma. Each of the measurement follows the same rule of "one None and the second a sequence of values (list or tuple)"
-            (see above). The output dataframe will include both measurements. The sigma index in column names (see above) will be from min_sigma to max_sigma: 0 for min_sigma measurements and 1 for max_sigma measurements.
-
-            - if num_sigma is not None. Per each i-th pair in min_sigma and max_sigma, the linspace between i-th-min_sigma and i-th_max_sigma is calculated with num_sigma number as number of steps. This forms a matrix M
-            with shape (num_sigma, image.ndim) where the first row is min_sigma and the last row is max_sigma. Measurements are calculated independently for each row R in M, with R being passed as sigma to
-            skimage.feature.structure_tensor. The output dataframe will include measurements for all rows in M. The sigma index in column names (see above) will be from min_sigma to max_sigma: 0 is the index of min_sigma
-            measurements and the highest index is the index for max_sigma measurements, with all progressively increasing indeces matching the progression in the rows of M from min_sigma to max_sigma.
     """
 
     def __init__(self, image: np.array):
+        """Store the input image by reference."""
         self.image = image
 
     # rename columns
@@ -262,7 +82,31 @@ class MeasureStructureTensor:
         pre_sep: str | None = None,
         suf_sep: str | None = None,
     ) -> pd.DataFrame:
+        """Rename DataFrame columns using an optional prefix and suffix.
 
+        Parameters
+        ----------
+        dataframe : pandas.DataFrame
+            Table whose columns are to be renamed.
+        prefix : str or None, optional
+            Text to prepend. Default: `None`.
+        suffix : str or None, optional
+            Text to append. Default: `None`.
+        keep_column : tuple or None, optional
+            Column names to retain unchanged. Default: `None`, which leaves all
+            columns unchanged, even if `prefix` or `suffix` is supplied. Pass an
+            empty tuple to make every column eligible for renaming.
+        pre_sep : str or None, optional
+            Separator after `prefix`. Default: `None`, interpreted as `'_'`.
+        suf_sep : str or None, optional
+            Separator before `suffix`. Default: `None`, interpreted as `'_'`.
+
+        Returns
+        -------
+        renamed_dataframe : pandas.DataFrame
+            Renamed table returned by `dataframe.rename` with `copy=True`.
+            The input table's column names are unchanged.
+        """
         # use default pre_sep and suf_sep
         if pre_sep is None:
             pre_sep = "_"
@@ -304,8 +148,55 @@ class MeasureStructureTensor:
         return_eigen_pairs: bool = False,
         kwargs: dict | None = None,
     ) -> np.array:
-        """ """
+        """Calculate per-pixel ratios between structure tensor eigenvalues.
 
+        Calculate eigenvalues with `skimage.feature.structure_tensor` and
+        `skimage.feature.structure_tensor_eigenvalues`. Pair each eigenvalue
+        with every lower-ranked eigenvalue, in descending eigenvalue order.
+
+        Parameters
+        ----------
+        concat_axis : int, optional
+            Axis along which to stack multiple ratio maps. Default: `-1`.
+            A single ratio map is returned without an added axis.
+        eps : float, optional
+            Positive value added to every denominator. Default: `1.e-6`.
+        sep : str or None, optional
+            Separator in eigenvalue-pair names. Default: `None`, interpreted
+            as `'_'`.
+        return_eigen_pairs : bool, optional
+            Whether to return pair names alongside the ratio map. Default: `False`.
+        kwargs : dict or None, optional
+            Keyword arguments passed to `structure_tensor`, including `sigma`.
+            Default: `None`, interpreted as an empty dictionary.
+
+        Returns
+        -------
+        eigen_ratio : numpy.ndarray
+            Per-pixel values `eigenvalue_i / (eigenvalue_j + eps)` for `i < j`.
+            A 2D image yields one map with the input shape. Higher-dimensional
+            images yield stacked maps with a new axis at `concat_axis`.
+        eigen_ratio_dim_pair : list of str, optional
+            Pair names returned only when `return_eigen_pairs=True`. Use
+            one-based eigenvalue indices, such as `'1_2'`, in map order.
+
+        Raises
+        ------
+        AssertionError
+            If `eps` is not positive.
+        ValueError
+            If the tensor calculation or stacking rejects the image or options.
+        IndexError
+            If the tensor calculation yields no eigenvalue pairs.
+
+        Notes
+        -----
+        The ratios indicate signal anisotropy: a prevalent direction of intensity
+        change, for example in striped patterns. For four eigenvalues, the pairs
+        are `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`, and `(3, 4)`,
+        with `eps` added to the denominator of each ratio.
+        See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
+        """
         # use default sep and kwargs
         if sep is None:
             sep = "_"
@@ -370,7 +261,38 @@ class MeasureStructureTensor:
     def image_mean_anisotropy(
         self, eps: float = 1.0e-6, kwargs: dict | None = None
     ) -> float:
-        """ """
+        """Average the eigenvalue ratio maps over the whole image.
+
+        Parameters
+        ----------
+        eps : float, optional
+            Value passed as the first positional argument to
+            `structure_tensor_eigenval_ratio`. Default: `1.e-6`. The current
+            implementation therefore uses it as `concat_axis`, not as the
+            denominator adjustment; that adjustment retains its helper default
+            unless supplied through `kwargs`.
+        kwargs : dict or None, optional
+            Keyword arguments expanded into `structure_tensor_eigenval_ratio`.
+            Default: `None`, interpreted as an empty dictionary. Tensor options
+            must be nested under its `kwargs` argument.
+
+        Returns
+        -------
+        mean_anisotropy : numpy.floating
+            Mean over all pixels and all ratio maps, if ratio calculation succeeds.
+
+        Raises
+        ------
+        TypeError
+            If multiple ratios require stacking and `eps` is not a valid axis
+            index, as with its floating-point default, or helper arguments conflict.
+
+        Notes
+        -----
+        For a 2D image, only one ratio map is calculated and stacking is skipped.
+        The positional argument behavior above is an existing implementation
+        limitation.
+        """
         # use default kwargs
         if kwargs is None:
             kwargs = {}
@@ -388,8 +310,62 @@ class MeasureStructureTensor:
         regionprops_kwargs: dict | None = None,
         erosion_warning: bool = True,
     ) -> pd.DataFrame:
-        """ """
+        """Measure object statistics of eigenvalues at one spatial smoothing scale.
 
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            `self.image.shape`; this method does not split channels.
+        struct_tens_kwargs : dict or None, optional
+            Keyword arguments for `skimage.feature.structure_tensor`.
+            Default: `None`, interpreted as an empty dictionary. If supplied,
+            `sigma` must be a sequence with one value per spatial dimension;
+            scalar `sigma` fails the explicit length check.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']`. The table function's default
+            separator is `'-'`. An explicit mapping must include `properties`
+            containing `'label'`. A supplied mapping does not inherit the
+            default properties. This method does not check the separator.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+
+        Returns
+        -------
+        glob_eigen_measurement : pandas.DataFrame
+            One row per surviving label, with a `label` column and properties
+            for each eigenvalue. Name measurements `str_tens_eigv_{order}_{property}`,
+            using one-based eigenvalue order. Treat all image axes as spatial.
+
+        Raises
+        ------
+        AssertionError
+            If `properties` or `'label'` is missing, or a supplied `sigma`
+            sequence does not match the image dimensionality.
+        TypeError
+            If a supplied `sigma` is scalar.
+        ValueError
+            If tensor, erosion, or region-measurement arguments are incompatible.
+
+        Notes
+        -----
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+        """
         # use default kwargs settings
         if struct_tens_kwargs is None:
             struct_tens_kwargs = {}
@@ -497,8 +473,76 @@ class MeasureStructureTensor:
         eigen_ratio_kwargs: dict | None = None,
         erosion_warning: bool = True,
     ) -> pd.DataFrame:
-        """ """
+        """Measure object statistics of per-pixel eigenvalue ratios at one scale.
 
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            `self.image.shape`; this method does not split channels.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
+            mapping must include `properties` containing `'label'`; omitted
+            `separator` is filled with `'-'`. A supplied mapping does not inherit
+            the default properties. Using `'_'` as separator prints a message
+            because column names can become ambiguous.
+        eigen_ratio_kwargs : dict or None, optional
+            Keyword arguments for `structure_tensor_eigenval_ratio`. Pass tensor
+            options as `{'kwargs': {'sigma': (1, 1)}}`, adapting the sequence to
+            the spatial dimensions. Include the nested `'kwargs'` key even when
+            empty. If supplied, `sigma` must have one value per spatial dimension.
+            Do not supply `concat_axis` or `return_eigen_pairs`. The signature's
+            `None` default creates `{'eps': 1.e-6, 'sep': '_'}` but lacks the
+            required nested mapping and fails. Include `sep` for column renaming
+            when multiple ratio maps are produced.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+
+        Returns
+        -------
+        eigen_ratio_measurement : pandas.DataFrame
+            One row per surviving label, with a `label` column and ratio-map
+            statistics prefixed with `anisotropy`. For 2D images, no pair suffix
+            is added; for 3D images, append one-based numerator/denominator indices
+            using `eigen_ratio_kwargs['sep']`, for example `anisotropy_intensity_mean_1_2`.
+            If pair-name substitution fails, including when `sep` is missing,
+            retain the original table-function suffix.
+
+        Raises
+        ------
+        KeyError
+            If `eigen_ratio_kwargs` lacks `'kwargs'`, including with its default.
+        AssertionError
+            If `properties` or `'label'` is missing, reserved ratio arguments
+            are supplied, `eps` is not positive, or `sigma` has the wrong length.
+        TypeError
+            If a supplied `sigma` is scalar.
+        ValueError
+            If tensor, erosion, or region-measurement arguments are incompatible.
+
+        Notes
+        -----
+        Summarize ratios calculated per pixel, with `eps` added to each
+        denominator. These statistics differ from ratios of object-level
+        eigenvalue statistics. Treat all image axes as spatial.
+
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+        """
         # use default kwargs
         if erosion_kwargs is None:
             erosion_kwargs = {"footprint": disk(9)}
@@ -624,8 +668,67 @@ class MeasureStructureTensor:
         regionprops_kwargs: dict | None = None,
         erosion_warning: bool = True,
     ) -> pd.DataFrame:
-        """ """
+        """Measure object eigenvalue statistics at one scale for each channel.
 
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            the spatial image shape, excluding the channel axis when present.
+        axis : int or None, optional
+            Channel axis to process independently. Default: `None`, which treats
+            all image axes as spatial. Match `label_image` to each channel's shape.
+        struct_tens_kwargs : dict or None, optional
+            Keyword arguments for `skimage.feature.structure_tensor`.
+            Default: `None`, interpreted as an empty dictionary. If supplied,
+            `sigma` must be a sequence with one value per spatial dimension;
+            scalar `sigma` fails the explicit length check.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
+            mapping must include `properties` containing `'label'`; omitted
+            `separator` is filled with `'-'`. A supplied mapping does not inherit
+            the default properties. Using `'_'` as separator prints a message
+            because column names can become ambiguous.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+
+        Returns
+        -------
+        eigen_measurement : pandas.DataFrame
+            One row per surviving label and measurements for each eigenvalue.
+            Use `str_tens_eigv_{order}_{property}` for single-channel measurements.
+            When `axis` is supplied, append its zero-based channel index using
+            `regionprops_kwargs['separator']`. Retain one shared `label` column.
+
+        Raises
+        ------
+        AssertionError
+            If required `properties` or `'label'` is missing or `sigma` has
+            the wrong length.
+        TypeError
+            If a supplied `sigma` is scalar.
+        ValueError
+            If channel, tensor, erosion, or region-measurement options are invalid.
+
+        Notes
+        -----
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+        """
         # use default kwargs
         if struct_tens_kwargs is None:
             struct_tens_kwargs = {}
@@ -683,8 +786,31 @@ class MeasureStructureTensor:
                 suffix: int | None = None,
                 suf_sep: str | None = None,
             ) -> pd.DataFrame:
-                """ """
+                """Measure eigenvalue statistics for one channel using enclosing options.
 
+                Parameters
+                ----------
+                imag_e : numpy.ndarray
+                    Spatial channel to analyze.
+                label_imag_e : numpy.ndarray
+                    Eroded labels used for the first eigenvalue. Later eigenvalues use
+                    `eroded_label_image` from the enclosing method.
+                suffix : int or None, optional
+                    Channel index to append. Default: `None`.
+                suf_sep : str or None, optional
+                    Separator before the channel suffix. Default: `None`, interpreted
+                    as `'_'`.
+
+                Returns
+                -------
+                glob_eigen_measurement : pandas.DataFrame
+                    Table of eigenvalue statistics with a shared `label` column.
+
+                Notes
+                -----
+                Use `struct_tens_kwargs` and `regionprops_kwargs` from the enclosing
+                method. Prefix columns with one-based eigenvalue order and append `suffix`.
+                """
                 # use default suf_sep
                 if suf_sep is None:
                     suf_sep = "_"
@@ -831,8 +957,88 @@ class MeasureStructureTensor:
         eigen_ratio_kwargs: dict | None = None,
         erosion_warning: bool = True,
     ) -> pd.DataFrame:
-        """ """
+        """Measure object anisotropy at one smoothing scale for each channel.
 
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            the spatial image shape, excluding the channel axis when present.
+        axis : int or None, optional
+            Channel axis to process independently. Default: `None`, which treats
+            all image axes as spatial. Match `label_image` to each channel's shape.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
+            mapping must include `properties` containing `'label'`. With
+            `axis=None`, the single-image helper fills missing `separator` with
+            `'-'` and prints a message for `'_'`. With a channel axis, supply
+            `separator` explicitly; that branch does not validate these options
+            or fill missing keys. A supplied mapping does not inherit default
+            properties. Avoid `'_'`, which can make column names ambiguous.
+        eigen_ratio_kwargs : dict or None, optional
+            Keyword arguments for `structure_tensor_eigenval_ratio`. Pass tensor
+            options as `{'kwargs': {'sigma': (1, 1)}}`, adapting the sequence to
+            the spatial dimensions. Include the nested `'kwargs'` key even when
+            empty. If supplied, `sigma` must have one value per spatial dimension.
+            Do not supply `concat_axis` or `return_eigen_pairs`. The signature's
+            `None` default creates `{'eps': 1.e-6, 'sep': '_'}` but lacks the
+            required nested mapping and fails. Include `sep` for column renaming
+            when multiple ratio maps are produced.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+
+        Returns
+        -------
+        eigen_ratio_measurement : pandas.DataFrame
+            One row per surviving label, a shared `label` column, and
+            `anisotropy`-prefixed ratio-map statistics. When `axis` is supplied,
+            append a zero-based channel index using the regionprops separator.
+            For 3D spatial images, include one-based eigenvalue-pair indices
+            before the channel index when pair-name substitution succeeds,
+            for example `anisotropy_intensity_mean_1_2-0`. Otherwise, retain
+            the ratio-map index and append the channel index.
+
+        Raises
+        ------
+        KeyError
+            If the required nested `'kwargs'` mapping is absent, including
+            with the default `eigen_ratio_kwargs`, or an explicit multichannel
+            `regionprops_kwargs` mapping lacks `separator`.
+        AssertionError
+            If `sigma` has the wrong length, or the single-image helper rejects
+            required properties, reserved arguments, or `eps` when `axis=None`.
+        TypeError
+            If a supplied `sigma` is scalar or ratio arguments conflict.
+        ValueError
+            If channel, tensor, erosion, or region-measurement options are invalid.
+
+        Notes
+        -----
+        Summarize per-pixel ratios rather than dividing object-level eigenvalue
+        statistics. With `axis=None`, delegate to
+        `measure_object_anisotropy_single_image_sigma`. The multichannel branch
+        uses a local implementation that does not validate positive `eps` and
+        uses a fixed `'_'` between measurement names and eigenvalue-pair names.
+        If pair-name substitution fails, retain the original table-function
+        suffix and append the channel index.
+
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+        """
         # set default kwargs
         if erosion_kwargs is None:
             erosion_kwargs = {"footprint": disk(9)}
@@ -878,8 +1084,55 @@ class MeasureStructureTensor:
                 return_eigen_pairs: bool = False,
                 kwargs: dict | None = None,
             ) -> np.array:
-                """ """
+                """Calculate eigenvalue ratios for one supplied spatial image.
 
+                Calculate eigenvalues with `skimage.feature.structure_tensor` and
+                `skimage.feature.structure_tensor_eigenvalues`. Pair each eigenvalue
+                with every lower-ranked eigenvalue, in descending eigenvalue order.
+
+                Parameters
+                ----------
+                imag_e : numpy.ndarray
+                    Spatial image to analyze.
+                concat_axis : int, optional
+                    Axis along which to stack multiple ratio maps. Default: `-1`.
+                    A single ratio map is returned without an added axis.
+                eps : float, optional
+                    Value added to every denominator; not validated here. Default: `1.e-6`.
+                sep : str or None, optional
+                    Separator in eigenvalue-pair names. Default: `None`, interpreted
+                    as `'_'`.
+                return_eigen_pairs : bool, optional
+                    Whether to return pair names alongside the ratio map. Default: `False`.
+                kwargs : dict or None, optional
+                    Keyword arguments passed to `structure_tensor`, including `sigma`.
+                    Default: `None`, interpreted as an empty dictionary.
+
+                Returns
+                -------
+                eigen_ratio : numpy.ndarray
+                    Per-pixel values `eigenvalue_i / (eigenvalue_j + eps)` for `i < j`.
+                    A 2D image yields one map with the input shape. Higher-dimensional
+                    images yield stacked maps with a new axis at `concat_axis`.
+                eigen_ratio_dim_pair : list of str, optional
+                    Pair names returned only when `return_eigen_pairs=True`. Use
+                    one-based eigenvalue indices, such as `'1_2'`, in map order.
+
+                Raises
+                ------
+                ValueError
+                    If the tensor calculation or stacking rejects the image or options.
+                IndexError
+                    If the tensor calculation yields no eigenvalue pairs.
+
+                Notes
+                -----
+                The ratios indicate signal anisotropy: a prevalent direction of intensity
+                change, for example in striped patterns. For four eigenvalues, the pairs
+                are `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`, and `(3, 4)`,
+                with `eps` added to the denominator of each ratio.
+                See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
+                """
                 # set default sep and kwargs
                 if sep is None:
                     sep = "_"
@@ -942,8 +1195,28 @@ class MeasureStructureTensor:
             def measure__object__anisotropy__single__image__sigma(
                 imag_e: np.array, label_imag_e: np.array, suffix: int | None = None
             ) -> pd.DataFrame:
-                """ """
+                """Measure ratio-map statistics for one channel using enclosing options.
 
+                Parameters
+                ----------
+                imag_e : numpy.ndarray
+                    Spatial channel to analyze.
+                label_imag_e : numpy.ndarray
+                    Eroded object labels.
+                suffix : int or None, optional
+                    Channel index to append. Default: `None`.
+
+                Returns
+                -------
+                eigen_ratio_measurement : pandas.DataFrame
+                    Ratio-map statistics with a shared `label` column and channel suffixes.
+
+                Notes
+                -----
+                Use `eigen_ratio_kwargs` and `regionprops_kwargs` from the enclosing
+                method. For multiple maps, insert one-based pair names before the
+                channel suffix, separated from measurement names by a fixed `'_'`.
+                """
                 # calculate eigenvalue ratio
                 # NOTE: 1) in this case concat_axis is hard coded in the last position as it is required for the following regionprops-based measurement
                 # 2) return_eigen_pairs is hard coded to be True as it is required for renaming the columns
@@ -1074,37 +1347,75 @@ class MeasureStructureTensor:
         max_sigma: int | float | tuple | list | None = None,
         num_sigma: int | float | None = None,
     ) -> list:
+        """Generate spatial smoothing scales from optional bounds.
+
+        Parameters
+        ----------
+        image : numpy.ndarray
+            Image whose dimensionality determines the number of values per scale.
+            Pass a single channel when processing a multichannel image.
+        min_sigma : int, float, tuple, list, or None, optional
+            Lower Gaussian smoothing standard deviation, as a scalar for all
+            spatial dimensions or one value per dimension. Default: `None`.
+        max_sigma : int, float, tuple, list, or None, optional
+            Upper smoothing standard deviation in the same form as `min_sigma`.
+            Default: `None`.
+        num_sigma : int or None, optional
+            Number of equally spaced samples when both bounds are supplied.
+            Default: `None`, which uses just the two bounds. Ignored when either
+            bound is `None`. When used, pass an integer accepted by `numpy.linspace`;
+            a float fails despite the signature's annotation.
+
+        Returns
+        -------
+        output_sigmas : list of tuple or list of list
+            Per-axis smoothing scales in sampling order. Return tuples except
+            when interpolating sequence bounds, which produces lists.
+
+        Raises
+        ------
+        AssertionError
+            If bounds have incompatible types, lengths, or ordering, or are equal
+            when both are supplied.
+        TypeError
+            If a sole supplied bound has an unsupported type, or a used
+            `num_sigma` is not an integer accepted by `numpy.linspace`.
+        ValueError
+            If a used `num_sigma` is negative.
+
+        Notes
+        -----
+        Choose smoothing scales using the following rules:
+
+        - If both bounds are `None`, use one tuple of ones and ignore `num_sigma`.
+        - If one bound is `None`, use the other bound and ignore `num_sigma`.
+          Repeat a scalar once per spatial dimension; convert a list or tuple
+          to a tuple with one value per dimension.
+        - If both bounds are scalars, require `min_sigma < max_sigma`.
+          With `num_sigma=None`, use the two bounds independently. Otherwise,
+          sample with `numpy.linspace` and repeat each value per dimension.
+        - If both bounds are lists or tuples, require one value per dimension,
+          different bounds, and `min_sigma[i] <= max_sigma[i]` in every dimension.
+          With `num_sigma=None`, use the two tuples. Otherwise, interpolate each
+          dimension and group corresponding samples into per-axis lists.
+        - Do not mix scalar and sequence bounds.
+
+        Interpolation includes both endpoints for at least two samples. One
+        sample uses the lower bound only; zero samples produce an empty collection.
+        The values are smoothing standard deviations, not explicit kernel sizes.
+        See the [structure tensor parameters](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from acid.feature_extraction.measure_structure_tensor import MeasureStructureTensor
+        >>> image = np.zeros((3, 3))
+        >>> measurement = MeasureStructureTensor(image)
+        >>> measurement.generate_sigma_collection(image, min_sigma=1, max_sigma=3)
+        [(1, 1), (3, 3)]
+        >>> measurement.generate_sigma_collection(image, min_sigma=(1, 2))
+        [(1, 2)]
         """
-        sigma can't be passed to struct_tens_kwargs.
-
-        num_sigma must be an int or float or None.
-
-        min_sigma and max_sigma can be:
-        - both None. In which case, a kernel of size 1 per each dimension of the image is used. num_sigma is ignored.
-
-        - one None and the second a single value (int or float) or a sequence of values (list or tuple) with length equal
-        to the number of dimensions of the image. In which case the non-None value is used as the sigma value and
-        num_sigma is ignored. If single value, the value is used on all the dimensions of the image.
-
-        - both single values (int or float). In this case...
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. Precisely first
-            for a kernel of size min_sigma in all the dimensions of the image, secondly for a kernel of size max_sigma in
-            all the dimensions of the image.
-
-            - if num_sigma is not None, the function is calculated for the linspace between min_sigma and max_sigma, divided by
-            num_sigma. Meaning that a kernel of size S per each image dimension is used for each S-value in the linspace.
-
-        - both sequences of values (list, tuple), both with the same length as the number of dimensions of the image. In this case...
-            - the i-th position in min_sigma and max_sigma indicates the i-th dimension in the kernel used.
-
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. First for a kernel of shape min_sigma.
-            Secondly for a kernel of shape max_sigma.
-
-            - if num_sigma is not None, N kernels are calculated with N corresponding to num_sigma. Per each i value in
-            min_sigma and corresponding i value in max_sigma, a N long linspace is created in the i-min_sigma - i-max_sigma range.
-            Each of N-th kernel is generated by taking the N-th value per each of i-th linspace.
-        """
-
         # if no indication is provided for min_sigma and max_sigma
         if min_sigma == None and max_sigma == None:
             # use a tuple the same length of image shape and size 1 per each element, if no axis is provided
@@ -1264,37 +1575,126 @@ class MeasureStructureTensor:
         erosion_warning: bool = True,
         renaming_kwargs: dict | None = None,
     ) -> pd.DataFrame:
+        """Measure object eigenvalue statistics across smoothing scales and channels.
+
+        Calculate structure tensor eigenvalues per pixel, erode the labels, and
+        summarize the intensity distribution of each eigenvalue for each
+        surviving object with `skimage.measure.regionprops_table`. The default
+        statistics are mean, maximum, minimum, and standard deviation.
+
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            the spatial image shape, excluding the channel axis when present.
+        min_sigma : int, float, tuple, list, or None, optional
+            Lower Gaussian smoothing standard deviation, as a scalar for all
+            spatial dimensions or one value per dimension. Default: `None`.
+        max_sigma : int, float, tuple, list, or None, optional
+            Upper smoothing standard deviation in the same form as `min_sigma`.
+            Default: `None`.
+        num_sigma : int or None, optional
+            Number of equally spaced samples when both bounds are supplied.
+            Default: `None`, which uses just the two bounds. Ignored when either
+            bound is `None`. When used, pass an integer accepted by `numpy.linspace`;
+            a float fails despite the signature's annotation.
+        axis : int or None, optional
+            Channel axis to process independently. Default: `None`, which treats
+            all image axes as spatial. Match `label_image` to each channel's shape.
+        struct_tens_kwargs : dict or None, optional
+            Additional keyword arguments for `skimage.feature.structure_tensor`,
+            excluding `sigma`. Default: `None`, interpreted as an empty dictionary.
+            Specify scales with `min_sigma`, `max_sigma`, and `num_sigma`.
+            The supplied dictionary is modified to contain the last `sigma` used.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
+            mapping must include `properties` containing `'label'`; omitted
+            `separator` is filled with `'-'`. A supplied mapping does not inherit
+            the default properties. Using `'_'` as separator prints a message
+            because column names can become ambiguous.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+        renaming_kwargs : dict or None, optional
+            Options for adding sigma indices to column names. Default: `None`,
+            interpreted as `{'keep_column': 'label', 'measurement_pos': 0,
+            'ch_pos': -1}`. Keep `'label'` in `keep_column`. Additional options
+            are `ch_sep` (default `'-'`) and `sigma_sep` (default `'_'`). Match
+            `ch_sep` to a custom regionprops separator. These options apply only
+            when multiple scales are measured; `sigma_str` is supplied internally.
+
+        Returns
+        -------
+        glob_eigen_measurement : pandas.DataFrame
+            One row per surviving label, a shared `label` column, and columns
+            for every requested eigenvalue statistic, scale, and channel.
+            For one scale and no channel axis, use
+            `str_tens_eigv_{order}_{property}`. Eigenvalue order is one-based.
+            With multiple scales, append a zero-based sigma index; with a channel
+            axis, append a zero-based channel index last. For example,
+            `str_tens_eigv_1_intensity_mean_0-1` identifies eigenvalue 1, scale
+            index 0, and channel 1 with default separators. One scale has no sigma
+            suffix. Sigma indices describe sampling order, not actual sigma values.
+
+        Raises
+        ------
+        AssertionError
+            If `sigma` is supplied in the tensor options, `'label'` is omitted
+            from required properties or `keep_column`, image and label dimensions
+            disagree, or smoothing bounds are incompatible.
+        TypeError
+            If a smoothing bound has an unsupported type, a used `num_sigma`
+            is not an integer, or forwarded keyword arguments conflict.
+        ValueError
+            If no scales are measured, or tensor, erosion, or region-measurement
+            arguments are incompatible.
+        KeyError
+            If an explicit options mapping omits required keys.
+
+        Notes
+        -----
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+
+        Choose smoothing scales using the following rules:
+
+        - If both bounds are `None`, use one tuple of ones and ignore `num_sigma`.
+        - If one bound is `None`, use the other bound and ignore `num_sigma`.
+          Repeat a scalar once per spatial dimension; convert a list or tuple
+          to a tuple with one value per dimension.
+        - If both bounds are scalars, require `min_sigma < max_sigma`.
+          With `num_sigma=None`, use the two bounds independently. Otherwise,
+          sample with `numpy.linspace` and repeat each value per dimension.
+        - If both bounds are lists or tuples, require one value per dimension,
+          different bounds, and `min_sigma[i] <= max_sigma[i]` in every dimension.
+          With `num_sigma=None`, use the two tuples. Otherwise, interpolate each
+          dimension and group corresponding samples into per-axis lists.
+        - Do not mix scalar and sequence bounds.
+
+        Interpolation includes both endpoints for at least two samples. One
+        sample uses the lower bound only; zero samples produce an empty collection.
+        The values are smoothing standard deviations, not explicit kernel sizes.
+        See the [structure tensor parameters](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor).
+
+        Each scale is measured independently. The final table is built by left
+        merges on `label`, retaining the first scale's label order. Select other
+        compatible statistics with `properties` or `extra_properties` in
+        `regionprops_kwargs`. Configure separators consistently with
+        `renaming_kwargs` when using multiple scales.
         """
-        sigma can't be passed to struct_tens_kwargs.
-
-        num_sigma must be an int or float or None.
-
-        min_sigma and max_sigma can be:
-        - both None. In which case, a kernel of size 1 per each dimension of the image is used. num_sigma is ignored.
-
-        - one None and the second a single value (int or float) or a sequence of values (list or tuple) with length equal
-        to the number of dimensions of the image. In which case the non-None value is used as the sigma value and
-        num_sigma is ignored. If single value, the value is used on all the dimensions of the image.
-
-        - both single values (int or float). In this case...
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. Precisely first
-            for a kernel of size min_sigma in all the dimensions of the image, secondly for a kernel of size max_sigma in
-            all the dimensions of the image.
-
-            - if num_sigma is not None, the function is calculated for the linspace between min_sigma and max_sigma, divided by
-            num_sigma. Meaning that a kernel of size S per each image dimension is used for each S-value in the linspace.
-
-        - both sequences of values (list, tuple), both with the same length as the number of dimensions of the image. In this case...
-            - the i-th position in min_sigma and max_sigma indicates the i-th dimension in the kernel used.
-
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. First for a kernel of shape min_sigma.
-            Secondly for a kernel of shape max_sigma.
-
-            - if num_sigma is not None, N kernels are calculated with N corresponding to num_sigma. Per each i value in
-            min_sigma and corresponding i value in max_sigma, a N long linspace is created in the i-min_sigma - i-max_sigma range.
-            Each of N-th kernel is generated by taking the N-th value per each of i-th linspace.
-        """
-
         # set default kwargs
         if struct_tens_kwargs is None:
             struct_tens_kwargs = {}
@@ -1417,7 +1817,30 @@ class MeasureStructureTensor:
                 measurement_pos: int = 0,
                 ch_pos: int = -1,
             ) -> pd.DataFrame:
+                """Insert a sigma index before an optional channel suffix.
 
+                Parameters
+                ----------
+                measurement_df : pandas.DataFrame
+                    Table to rename.
+                ch_sep : str or None, optional
+                    Channel separator. Default: `None`, interpreted as `'-'`.
+                sigma_sep : str or None, optional
+                    Sigma separator. Default: `None`, interpreted as `'_'`.
+                sigma_str : str or None, optional
+                    Sigma index text. Default: `None`, interpreted as `'s0'`.
+                keep_column : tuple or None, optional
+                    Names to preserve. Default: `'label'`. If `None`, preserve all names.
+                measurement_pos : int, optional
+                    Position of the measurement after splitting on `ch_sep`. Default: `0`.
+                ch_pos : int, optional
+                    Position of the channel after splitting on `ch_sep`. Default: `-1`.
+
+                Returns
+                -------
+                measurement_df : pandas.DataFrame
+                    Renamed table; the input column names are unchanged.
+                """
                 # set default renaming variables
                 if ch_sep is None:
                     ch_sep = "-"
@@ -1495,37 +1918,143 @@ class MeasureStructureTensor:
         erosion_warning: bool = True,
         renaming_kwargs: dict | None = None,
     ) -> pd.DataFrame:
+        """Measure object anisotropy across smoothing scales and channels.
+
+        Calculate structure tensor eigenvalues per pixel, calculate ratios
+        between higher- and lower-ranked eigenvalues, erode the labels, and
+        summarize the ratio maps for each surviving object with
+        `skimage.measure.regionprops_table`. The default statistics are mean,
+        maximum, minimum, and standard deviation. Statistics of per-pixel ratios
+        differ from ratios of statistics returned by
+        `measure_obj_struct_tensor_eigenval`.
+
+        Parameters
+        ----------
+        label_image : numpy.ndarray
+            Integer labels identifying objects; zero denotes background. Match
+            the spatial image shape, excluding the channel axis when present.
+        min_sigma : int, float, tuple, list, or None, optional
+            Lower Gaussian smoothing standard deviation, as a scalar for all
+            spatial dimensions or one value per dimension. Default: `None`.
+        max_sigma : int, float, tuple, list, or None, optional
+            Upper smoothing standard deviation in the same form as `min_sigma`.
+            Default: `None`.
+        num_sigma : int or None, optional
+            Number of equally spaced samples when both bounds are supplied.
+            Default: `None`, which uses just the two bounds. Ignored when either
+            bound is `None`. When used, pass an integer accepted by `numpy.linspace`;
+            a float fails despite the signature's annotation.
+        axis : int or None, optional
+            Channel axis to process independently. Default: `None`, which treats
+            all image axes as spatial. Match `label_image` to each channel's shape.
+        erosion_kwargs : dict or None, optional
+            Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
+            interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
+            spatial labels. For 3D labels, supply a matching footprint or `{}`
+            to use the erosion function's default footprint.
+        regionprops_kwargs : dict or None, optional
+            Keyword arguments for `skimage.measure.regionprops_table`, including
+            `properties` and `extra_properties`. Default: `None`, interpreted as
+            `properties=['label', 'intensity_mean', 'intensity_max',
+            'intensity_min', 'intensity_std']` and `separator='-'`. An explicit
+            mapping must include `properties` containing `'label'`; omitted
+            `separator` is filled with `'-'`. A supplied mapping does not inherit
+            the default properties. Using `'_'` as separator prints a message
+            because column names can become ambiguous.
+        eigen_ratio_kwargs : dict or None, optional
+            Options for `structure_tensor_eigenval_ratio`. Default: `None`,
+            interpreted as `{'eps': 1.e-6, 'sep': '_'}`. Pass tensor options under
+            `'kwargs'`, for example `{'kwargs': {'mode': 'reflect'}}`, excluding
+            `sigma`. Missing `kwargs` and `eps` are filled with `{}` and `1.e-6`.
+            Use positive `eps` for consistent single-channel behavior; zero is
+            explicitly rejected here. Do not supply `concat_axis` or
+            `return_eigen_pairs`. Supply `sep` when eigenvalue-pair naming needs it.
+            The outer mapping is copied, but a supplied nested `kwargs` mapping
+            is modified to contain the last `sigma` used.
+        erosion_warning : bool, optional
+            Whether to print a message when the number of unique label values
+            changes after erosion. Default: `True`. The check does not compare
+            label identities, and the displayed object counts are unreliable.
+        renaming_kwargs : dict or None, optional
+            Options for adding sigma indices to column names. Default: `None`,
+            interpreted as `{'keep_column': 'label', 'measurement_pos': 0,
+            'ch_pos': -1}`. Keep `'label'` in `keep_column`. Additional options
+            are `ch_sep` (default `'-'`) and `sigma_sep` (default `'_'`). Match
+            `ch_sep` to a custom regionprops separator. These options apply only
+            when multiple scales are measured; `sigma_str` is supplied internally.
+
+        Returns
+        -------
+        glob_eigen_ratio_measurement : pandas.DataFrame
+            One row per surviving label, a shared `label` column, and columns
+            for every requested ratio statistic, scale, and channel. Prefix
+            measurement names with `anisotropy`. For 3D spatial images, append
+            one-based numerator/denominator indices when pair-name substitution
+            succeeds; otherwise, retain the ratio-map index. A 2D image has one
+            ratio and no pair suffix. Append a zero-based sigma index only for multiple
+            scales, followed by a zero-based channel index when `axis` is supplied.
+            For example, `anisotropy_intensity_mean_1_2_0-1` identifies eigenvalue
+            pair (1, 2), scale index 0, and channel 1 with default separators.
+            Use sigma indices rather than actual values because scales may be
+            floats or per-axis sequences.
+
+        Raises
+        ------
+        AssertionError
+            If `sigma` is supplied in the tensor options, `'label'` is omitted
+            from required properties or `keep_column`, image and label dimensions
+            disagree, smoothing bounds are incompatible, or `eps` is zero (or negative
+            when the single-channel helper validates it).
+        TypeError
+            If a smoothing bound has an unsupported type, a used `num_sigma`
+            is not an integer, or forwarded keyword arguments conflict.
+        ValueError
+            If no scales are measured, or tensor, erosion, or region-measurement
+            arguments are incompatible.
+        KeyError
+            If an explicit options mapping omits required keys.
+
+        Notes
+        -----
+        Apply grayscale erosion to the whole integer `label_image`, rather than
+        separately eroding each binary object mask. This reduces the influence of
+        strong object-boundary gradients at small `sigma`, but can remove small
+        objects and allow neighboring higher labels to change to lower labels.
+        Objects that disappear are omitted from the table. The image and labels
+        are not modified.
+
+        Choose smoothing scales using the following rules:
+
+        - If both bounds are `None`, use one tuple of ones and ignore `num_sigma`.
+        - If one bound is `None`, use the other bound and ignore `num_sigma`.
+          Repeat a scalar once per spatial dimension; convert a list or tuple
+          to a tuple with one value per dimension.
+        - If both bounds are scalars, require `min_sigma < max_sigma`.
+          With `num_sigma=None`, use the two bounds independently. Otherwise,
+          sample with `numpy.linspace` and repeat each value per dimension.
+        - If both bounds are lists or tuples, require one value per dimension,
+          different bounds, and `min_sigma[i] <= max_sigma[i]` in every dimension.
+          With `num_sigma=None`, use the two tuples. Otherwise, interpolate each
+          dimension and group corresponding samples into per-axis lists.
+        - Do not mix scalar and sequence bounds.
+
+        Interpolation includes both endpoints for at least two samples. One
+        sample uses the lower bound only; zero samples produce an empty collection.
+        The values are smoothing standard deviations, not explicit kernel sizes.
+        See the [structure tensor parameters](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor).
+
+        Pair eigenvalues in descending order, using every pair once. For four
+        eigenvalues, pair `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`,
+        and `(3, 4)`. Compute each ratio as `eigenvalue_i / (eigenvalue_j + eps)`.
+        The ratios indicate a prevalent direction of intensity change, such as
+        striped patterns. See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
+
+        Each scale is measured independently. Left merges on `label` retain
+        the first scale's label order. Use `properties` and `extra_properties`
+        for other compatible statistics. Keep `renaming_kwargs['ch_sep']`
+        consistent with `regionprops_kwargs['separator']`; the multichannel
+        helper uses a fixed `'_'` before eigenvalue-pair names.
         """
-        sigma can't be passed to eigen_ratio_kwargs['kwargs'].
-
-        num_sigma must be an int or float or None.
-
-        min_sigma and max_sigma can be:
-        - both None. In which case, a kernel of size 1 per each dimension of the image is used. num_sigma is ignored.
-
-        - one None and the second a single value (int or float) or a sequence of values (list or tuple) with length equal
-        to the number of dimensions of the image. In which case the non-None value is used as the sigma value and
-        num_sigma is ignored. If single value, the value is used on all the dimensions of the image.
-
-        - both single values (int or float). In this case...
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. Precisely first
-            for a kernel of size min_sigma in all the dimensions of the image, secondly for a kernel of size max_sigma in
-            all the dimensions of the image.
-
-            - if num_sigma is not None, the function is calculated for the linspace between min_sigma and max_sigma, divided by
-            num_sigma. Meaning that a kernel of size S per each image dimension is used for each S-value in the linspace.
-
-        - both sequences of values (list, tuple), both with the same length as the number of dimensions of the image. In this case...
-            - the i-th position in min_sigma and max_sigma indicates the i-th dimension in the kernel used.
-
-            - if num_sigma is None, the function is calculated for the two sigmas indicated. First for a kernel of shape min_sigma.
-            Secondly for a kernel of shape max_sigma.
-
-            - if num_sigma is not None, N kernels are calculated with N corresponding to num_sigma. Per each i value in
-            min_sigma and corresponding i value in max_sigma, a N long linspace is created in the i-min_sigma - i-max_sigma range.
-            Each of N-th kernel is generated by taking the N-th value per each of i-th linspace.
-        """
-
         # set default kwargs
         if erosion_kwargs is None:
             erosion_kwargs = {"footprint": disk(9)}
@@ -1663,7 +2192,30 @@ class MeasureStructureTensor:
                 measurement_pos: int = 0,
                 ch_pos: int = -1,
             ) -> pd.DataFrame:
+                """Insert a sigma index before an optional channel suffix.
 
+                Parameters
+                ----------
+                measurement_df : pandas.DataFrame
+                    Table to rename.
+                ch_sep : str or None, optional
+                    Channel separator. Default: `None`, interpreted as `'-'`.
+                sigma_sep : str or None, optional
+                    Sigma separator. Default: `None`, interpreted as `'_'`.
+                sigma_str : str or None, optional
+                    Sigma index text. Default: `None`, interpreted as `'s0'`.
+                keep_column : tuple or None, optional
+                    Names to preserve. Default: `'label'`. If `None`, preserve all names.
+                measurement_pos : int, optional
+                    Position of the measurement after splitting on `ch_sep`. Default: `0`.
+                ch_pos : int, optional
+                    Position of the channel after splitting on `ch_sep`. Default: `-1`.
+
+                Returns
+                -------
+                measurement_df : pandas.DataFrame
+                    Renamed table; the input column names are unchanged.
+                """
                 # set default renaming variables
                 if ch_sep is None:
                     ch_sep = "-"

@@ -51,9 +51,10 @@ def measure_corr_coeff_per_label_single_pair(
         `'pearson'`, `'spearman'`, or `'kendall'`. Passed to
         `pandas.DataFrame.corr`. With `None`, use `'spearman'`. Default: `None`.
     min_periods : int, optional
-        Minimum number of observations required per label to have a valid result.
-        Passed to `pandas.DataFrame.corr`. If the number of observations is less
-        than `min_periods`, return `NaN`. Default: `1`.
+        Minimum number of paired observations required per label. Count only
+        pixel positions with finite intensity values in both images. Passed to
+        `pandas.DataFrame.corr`. If fewer than `min_periods` remain, return `NaN`.
+        Default: `1`.
     numeric_only : bool, optional
         Whether to include only numeric columns in the correlation calculation.
         Passed to `pandas.DataFrame.corr`. Default: `True`.
@@ -94,12 +95,24 @@ def measure_corr_coeff_per_label_single_pair(
     This function calculates correlation coefficients using
     `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.
 
+    The standard deviation is calculated after adding the mean column to the
+    permutation table. When coefficients are finite or `NaN`, this is equivalent
+    to their population standard deviation (`ddof=0`), excluding `NaN` values.
+    One finite coefficient gives `0`; an all-`NaN` row gives `NaN`.
+
+    Pass `random_state` through `**kwargs`. Passing an integer repeats the same
+    shuffle for each image and permutation under default unweighted sampling.
+    To obtain a reproducible sequence of shuffles, pass a seeded
+    `numpy.random.Generator`, such as `random_state=np.random.default_rng(42)`.
+    Its state advances between sampling calls.
+
     The function assumes that `intensity_image_stack` has exactly two images
     stacked along `axis`. If more than two images are provided, use only the
     first two for the correlation calculation. If fewer than two images are
     provided, raise an error.
 
-    The function was not tested for images of one pixel.
+    A label containing only one pixel returns `NaN` for Pearson, Spearman,
+    and Kendall correlation, even with `min_periods=1`.
 
     Examples
     --------
@@ -268,9 +281,10 @@ def measure_corr_coeff_per_label(
         `'pearson'`, `'spearman'`, or `'kendall'`. Passed to
         `pandas.DataFrame.corr`. With `None`, use `'spearman'`. Default: `None`.
     min_periods : int, optional
-        Minimum number of observations required per label to have a valid result.
-        Passed to `pandas.DataFrame.corr`. If the number of observations is less
-        than `min_periods`, return `NaN`. Default: `1`.
+        Minimum number of paired observations required per label. Count only
+        pixel positions with finite intensity values in both images. Passed to
+        `pandas.DataFrame.corr`. If fewer than `min_periods` remain, return `NaN`.
+        Default: `1`.
     numeric_only : bool, optional
         Whether to include only numeric columns in the correlation calculation.
         Passed to `pandas.DataFrame.corr`. Default: `True`.
@@ -323,10 +337,15 @@ def measure_corr_coeff_per_label(
     This function calculates correlation coefficients using
     `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.
 
+    For the permutation standard deviation calculation and `random_state`
+    behavior, see
+    [`measure_corr_coeff_per_label_single_pair`][acid.feature_extraction.measure_intensity_correlation.measure_corr_coeff_per_label_single_pair].
+
     The function assumes that `intensity_image_stack` has at least two images
     stacked along `axis`. If fewer than two images are provided, raise an error.
 
-    The function was not tested for images of one pixel.
+    A label containing only one pixel returns `NaN` for Pearson, Spearman,
+    and Kendall correlation, even with `min_periods=1`.
 
     Examples
     --------

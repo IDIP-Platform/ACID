@@ -111,7 +111,7 @@ line-length = 88
 extend-select = ["D", "I", "ANN", "B", "BLE", "UP", "PLC0415"]
 
 [tool.ruff.lint.pydocstyle]
-convention = "google"
+convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["ANN"]

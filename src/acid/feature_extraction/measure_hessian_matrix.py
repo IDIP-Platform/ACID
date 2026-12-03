@@ -30,12 +30,12 @@ class MeasureHessianMatrix:
         Image to measure. Store the original array without copying or
         validating its shape or axes.
 
-    Attributes:
+    Attributes
     ----------
     image : numpy.ndarray
         Array supplied as `image` at construction.
 
-    Notes:
+    Notes
     -----
     At each pixel, Hessian eigenvalues describe the curvature of the
     Gaussian-smoothed image along principal directions. In two dimensions,
@@ -56,7 +56,7 @@ class MeasureHessianMatrix:
     supply the channel axis through `axis` when calling
     `measure_obj_hessian_matrix_eigenval`. The class does not detect time axes.
 
-    Examples:
+    Examples
     --------
     Measure a labeled bright square after eroding its boundary:
 
@@ -109,13 +109,13 @@ class MeasureHessianMatrix:
         factor : float
             Multiplier applied to the estimated number of scales.
 
-        Returns:
+        Returns
         -------
         scaled_sigma_count : float
             Return `factor` when `y <= 2 * x`; otherwise, return
             `factor * (1 + floor(log2(y / x)))`.
 
-        Raises:
+        Raises
         ------
         ZeroDivisionError
             Raise if `x` is zero.
@@ -124,13 +124,13 @@ class MeasureHessianMatrix:
         OverflowError
             Raise if the logarithm of `y / x` is infinite.
 
-        Notes:
+        Notes
         -----
         In the original use, `x` and `y` represent `sigma_min` and
         `sigma_max`, and `factor` is the number of spatial dimensions for
         one image channel. This estimate does not inspect an image.
 
-        Examples:
+        Examples
         --------
         >>> import warnings
         >>> from acid.feature_extraction.measure_hessian_matrix import (
@@ -222,7 +222,7 @@ class MeasureHessianMatrix:
             `None`, use `"_"`. It must differ from
             `regionprops_kwargs["separator"]`.
 
-        Returns:
+        Returns
         -------
         h_eigen_measurement : pandas.DataFrame
             One row per label retained after erosion. By default, columns
@@ -238,7 +238,7 @@ class MeasureHessianMatrix:
             both separators have their default values. Columns without a
             feature index keep their original names.
 
-        Raises:
+        Raises
         ------
         AssertionError
             `mbf_kwargs` contains a setting controlled by this method;
@@ -258,7 +258,7 @@ class MeasureHessianMatrix:
         ValueError
             An axis, image shape, or scale is invalid.
 
-        Notes:
+        Notes
         -----
         Only Hessian eigenvalue images are measured. Gaussian smoothing at
         the selected scales precedes the Hessian calculation; small scales
@@ -275,7 +275,7 @@ class MeasureHessianMatrix:
         from additional multidimensional properties may also be misnamed
         or raise `KeyError`.
 
-        Examples:
+        Examples
         --------
         Measure two labeled objects in two channels at two scales. The
         intensity column names end with zero-based scale and channel indices:

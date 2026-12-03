@@ -356,6 +356,9 @@ class MeasureStructureTensor:
             If a supplied `sigma` is scalar.
         ValueError
             If tensor, erosion, or region-measurement arguments are incompatible.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----
@@ -529,6 +532,9 @@ class MeasureStructureTensor:
             If a supplied `sigma` is scalar.
         ValueError
             If tensor, erosion, or region-measurement arguments are incompatible.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----
@@ -719,6 +725,9 @@ class MeasureStructureTensor:
             If a supplied `sigma` is scalar.
         ValueError
             If channel, tensor, erosion, or region-measurement options are invalid.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----
@@ -1027,6 +1036,9 @@ class MeasureStructureTensor:
             If a supplied `sigma` is scalar or ratio arguments conflict.
         ValueError
             If channel, tensor, erosion, or region-measurement options are invalid.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----
@@ -1665,6 +1677,9 @@ class MeasureStructureTensor:
             arguments are incompatible.
         KeyError
             If an explicit options mapping omits required keys.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----
@@ -2024,6 +2039,9 @@ class MeasureStructureTensor:
             arguments are incompatible.
         KeyError
             If an explicit options mapping omits required keys.
+        RuntimeError
+            If the erosion footprint dimensionality does not match `label_image`,
+            including the default 2D footprint with 3D labels.
 
         Notes
         -----

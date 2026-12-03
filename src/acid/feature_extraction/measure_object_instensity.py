@@ -7,9 +7,11 @@ Use these functions directly on a masked region or pass them through
 Notes
 -----
 Each function selects values using `intensity_image[mask_image]`. Use a
-Boolean `mask_image`; `uint8` and integer label arrays perform integer
-indexing, including zeros, rather than selecting positive pixels. For a
-direct measurement of one label, form a mask such as `labels == 1`.
+Boolean `mask_image`: `True` selects pixels, including zero-valued
+intensities, and `False` excludes them. Arrays with `uint8` or other integer
+dtypes perform integer indexing, including zeros, rather than selecting
+positive pixels. For a direct measurement of one label, form a mask such
+as `labels == 1`.
 
 Boolean selection flattens the axes covered by the mask and retains any
 trailing axes. Reducer defaults determine whether those axes are combined
@@ -19,13 +21,14 @@ Boolean selection creates a copy. A reducer's `overwrite_input=True` option,
 where supported, acts on that copy; an `out` buffer can overwrite an input
 array it aliases.
 
-For `regionprops` integration, pass the integer label image to scikit-image,
-not directly to these callbacks. Scikit-image supplies a cropped Boolean
-object mask and, for multichannel intensities, calls each callback once
-per channel with that channel's intensity image. Put channels on the last
-axis of the intensity image supplied to scikit-image. Callbacks registered
-directly use their defaults; use a wrapper callback for other `q` or
-reducer options.
+For `regionprops` integration, pass the integer label image to scikit-image;
+label `0` is background and is ignored. The intensity image must match the
+label image's shape, with an optional final channel axis. Scikit-image
+supplies a cropped Boolean object mask and, for multichannel intensities,
+calls each callback once per channel with that channel's intensity image.
+Callbacks registered directly use their defaults; use a wrapper callback
+for other `q` or reducer options. See the
+[`regionprops` documentation](https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops).
 
 Examples
 --------
@@ -56,7 +59,7 @@ from scipy.stats import median_abs_deviation, skew
 
 
 def median_intensity(
-    mask_image: np.array, intensity_image: np.array, **kwargs
+    mask_image: np.array, intensity_image: np.array, **kwargs: object
 ) -> float:
     """Compute the median of the intensity distribution within a masked region.
 
@@ -78,9 +81,8 @@ def median_intensity(
     Returns
     -------
     median : scalar or numpy.ndarray
-        Median of the values selected from `intensity_image`. With a Boolean
-        mask covering every axis and default options, return one scalar.
-        Forwarded options can retain dimensions or reduce along a chosen axis.
+        Median of the selected intensity values. With default options, return
+        one scalar. Use `axis` and `keepdims` to control the output shape.
 
     Notes
     -----
@@ -93,7 +95,9 @@ def median_intensity(
     return np.median(intensity_image[mask_image], **kwargs)
 
 
-def skew_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> float:
+def skew_intensity(
+    mask_image: np.array, intensity_image: np.array, **kwargs: object
+) -> float:
     """Compute the skewness of the intensity distribution within a masked region.
 
     This function is taken from
@@ -134,7 +138,7 @@ def skew_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) ->
 
 
 def quantile_intensity(
-    mask_image: np.array, intensity_image: np.array, q: float = 0.5, **kwargs
+    mask_image: np.array, intensity_image: np.array, q: float = 0.5, **kwargs: object
 ) -> float:
     """Compute a quantile of the intensity distribution within a masked region.
 
@@ -150,19 +154,19 @@ def quantile_intensity(
         `regionprops`, this is the cropped intensity image for one channel.
     q : float, optional
         Probability of the quantile to compute, between `0` and `1` inclusive.
-        Default: `0.5`, which gives the median.
+        Default: `0.5`.
     **kwargs
         Additional keyword arguments passed to `numpy.quantile`, such as
-        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
-        reduces all selected values, including retained channel axes.
+        `axis`, `method`, `keepdims`, and `out`. Defaults are `method='linear'`
+        and `axis=None`, which reduces all selected values, including retained
+        channel axes.
 
     Returns
     -------
     quantile : scalar or numpy.ndarray
-        The `q`-th quantile of the selected intensity values. With a Boolean
-        mask covering every axis and default options, return one scalar.
-        Forwarded options can change the shape and dtype. With default `q`,
-        this is the median.
+        The `q`-th quantile of the selected intensity values. With default
+        options, return one scalar: the median. Use `axis` and `keepdims`
+        to control the output shape; `method` and `out` can affect the dtype.
 
     Raises
     ------
@@ -192,7 +196,7 @@ def quantile_intensity(
 
 
 def lower_quartile_intensity(
-    mask_image: np.array, intensity_image: np.array, q: float = 0.25, **kwargs
+    mask_image: np.array, intensity_image: np.array, q: float = 0.25, **kwargs: object
 ) -> float:
     """Compute the lower quartile of the intensity distribution in a masked region.
 
@@ -213,16 +217,17 @@ def lower_quartile_intensity(
         Default: `0.25`, which gives the lower quartile.
     **kwargs
         Additional keyword arguments passed to `numpy.quantile`, such as
-        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
-        reduces all selected values, including retained channel axes.
+        `axis`, `method`, `keepdims`, and `out`. Defaults are `method='linear'`
+        and `axis=None`, which reduces all selected values, including retained
+        channel axes.
 
     Returns
     -------
     quantile : scalar or numpy.ndarray
-        The `q`-th quantile of the selected intensity values. With a Boolean
-        mask covering every axis and default options, return one scalar.
-        Forwarded options can change the shape and dtype. With default `q`,
-        this is the lower quartile.
+        The `q`-th quantile of the selected intensity values. With default
+        options, return one scalar: the lower quartile. Use `axis` and
+        `keepdims` to control the output shape; `method` and `out` can affect
+        the dtype.
 
     Raises
     ------
@@ -243,7 +248,7 @@ def lower_quartile_intensity(
 
 
 def upper_quartile_intensity(
-    mask_image: np.array, intensity_image: np.array, q: float = 0.75, **kwargs
+    mask_image: np.array, intensity_image: np.array, q: float = 0.75, **kwargs: object
 ) -> float:
     """Compute the upper quartile of the intensity distribution in a masked region.
 
@@ -264,16 +269,17 @@ def upper_quartile_intensity(
         Default: `0.75`, which gives the upper quartile.
     **kwargs
         Additional keyword arguments passed to `numpy.quantile`, such as
-        `axis`, `method`, `keepdims`, and `out`. The default `axis=None`
-        reduces all selected values, including retained channel axes.
+        `axis`, `method`, `keepdims`, and `out`. Defaults are `method='linear'`
+        and `axis=None`, which reduces all selected values, including retained
+        channel axes.
 
     Returns
     -------
     quantile : scalar or numpy.ndarray
-        The `q`-th quantile of the selected intensity values. With a Boolean
-        mask covering every axis and default options, return one scalar.
-        Forwarded options can change the shape and dtype. With default `q`,
-        this is the upper quartile.
+        The `q`-th quantile of the selected intensity values. With default
+        options, return one scalar: the upper quartile. Use `axis` and
+        `keepdims` to control the output shape; `method` and `out` can affect
+        the dtype.
 
     Raises
     ------
@@ -293,7 +299,9 @@ def upper_quartile_intensity(
     return np.quantile(intensity_image[mask_image], q=q, **kwargs)
 
 
-def mad_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> float:
+def mad_intensity(
+    mask_image: np.array, intensity_image: np.array, **kwargs: object
+) -> float:
     """Compute the median absolute deviation of masked intensity values.
 
     Parameters
@@ -348,11 +356,9 @@ def mad_intensity(mask_image: np.array, intensity_image: np.array, **kwargs) -> 
 
 
 def integrated_intensity(
-    mask_image: np.array, intensity_image: np.array, **kwargs
+    mask_image: np.array, intensity_image: np.array, **kwargs: object
 ) -> float:
-    """Compute the integrated intensity within a masked region.
-
-    Sum all selected pixel intensity values.
+    """Sum the pixel intensities within a masked region.
 
     Parameters
     ----------
@@ -372,10 +378,10 @@ def integrated_intensity(
     Returns
     -------
     intensity_sum : scalar or numpy.ndarray
-        Sum of the selected intensity values. With a Boolean mask covering
-        every axis and default options, return one scalar. The dtype depends
-        on the input and `dtype` or `out` options; integer inputs commonly
-        produce an integer result. Forwarded options can produce an array.
+        Sum of the selected intensity values. With default options, return one
+        scalar. The dtype depends on the input and `dtype` or `out` options;
+        integer inputs commonly produce an integer result. Use `axis` and
+        `keepdims` to control the output shape.
 
     Notes
     -----

@@ -1,14 +1,20 @@
 """Extract per-object features from every segmented field of view.
 
 This module is the feature-extraction stage (`part6` notebook). For each
-metadata row it loads the background-corrected field of view and its
-segmentation mask, smooths the image, drops objects touching the image edge,
-measures region properties plus Hessian and structure-tensor eigenvalue
-features per object, saves one CSV per field of view and returns one result
-record (see `acid.utils.row_processing`).
+processed metadata row it loads the background-corrected field of view and
+its segmentation mask, smooths the image, drops objects touching the image
+edge, measures region properties plus Hessian and structure-tensor eigenvalue
+features, saves one CSV per field of view and returns one result record
+(see `acid.utils.row_processing`).
 
-Most functions take the `feature_extraction` configuration section; each
-docstring names the keys it reads.
+Most functions take the `feature_extraction` configuration section;
+`paths` refers to `shared.paths`. Each helper describes the keys it reads.
+
+Notes
+-----
+The stage expects fixed-sample images with no time axis. It uses the
+configured channel axis without inspecting named TIFF axes or explicitly
+checking for a time axis.
 """
 
 import logging
@@ -56,14 +62,17 @@ FEATURE_METADATA_COLUMN_CONFIG_KEYS = (
 def get_feature_metadata_columns(dataframe_columns: DictConfig) -> list[str]:
     """Return the metadata column names written by feature extraction.
 
-    Args:
-        dataframe_columns (DictConfig): The
-            `feature_extraction.metadata.dataframe_columns` section. Reads the
-            keys listed in `FEATURE_METADATA_COLUMN_CONFIG_KEYS`.
+    Parameters
+    ----------
+    dataframe_columns : omegaconf.DictConfig
+        The `feature_extraction.metadata.dataframe_columns` section. Read the
+        keys listed in `FEATURE_METADATA_COLUMN_CONFIG_KEYS`.
 
-    Returns:
-        list[str]: Column names for the extraction date, the feature table
-        file name and the preprocessing description.
+    Returns
+    -------
+    column_names : list of str
+        Column names for the extraction date, feature table file name and
+        preprocessing description, in that order.
     """
     return [dataframe_columns[key] for key in FEATURE_METADATA_COLUMN_CONFIG_KEYS]
 
@@ -73,21 +82,43 @@ def preprocess_field_of_view(
 ) -> np.ndarray:
     """Prepare a field of view for `skimage.measure.regionprops_table`.
 
-    Moves the channel axis to the last position (the layout `regionprops`
-    expects for multichannel intensity images) and applies a Gaussian filter.
+    Move the channel axis to the last position, the layout `regionprops`
+    expects for multichannel intensity images, and apply a Gaussian filter.
 
-    Args:
-        field_of_view (np.ndarray): Background-corrected field of view, e.g.
-            `(channels, y, x)`.
-        config (DictConfig): The whole `feature_extraction` section. Reads
-            `processing.channel_axis`, `processing.sigma` and
-            `processing.axes`, the axes the filter runs along after the channel
-            axis has been moved last. With the default `axes: -1` the filter
-            smooths across channels, not across pixels.
+    Parameters
+    ----------
+    field_of_view : numpy.ndarray
+        Background-corrected field of view, e.g. `(channels, y, x)`.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read `processing.channel_axis`,
+        `processing.sigma` and `processing.axes`. The filter axes refer to the
+        array after the channel axis has been moved last. With the default
+        `processing.axes=-1`, the filter smooths across channels, not across
+        pixels. The default `processing.sigma` is `3`.
 
-    Returns:
-        np.ndarray: Smoothed image with channels last, e.g. `(y, x, channels)`,
-        in the dtype of `field_of_view`.
+    Returns
+    -------
+    preprocessed : numpy.ndarray
+        Smoothed image with channels last, e.g. `(y, x, channels)`, in the dtype
+        of `field_of_view`. The input is not modified.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from omegaconf import OmegaConf
+    >>> from acid.feature_extraction.pipeline import preprocess_field_of_view
+    >>> config = OmegaConf.create({"processing": {
+    ...     "channel_axis": 0, "sigma": 3, "axes": -1,
+    ... }})
+    >>> image = np.zeros((3, 5, 5), dtype=float)
+    >>> image[0, 2, 2] = 1.0
+    >>> preprocessed = preprocess_field_of_view(image, config)
+    >>> preprocessed.shape
+    (5, 5, 3)
+    >>> bool(np.all(preprocessed[2, 2] > 0))
+    True
+    >>> int(np.count_nonzero(preprocessed))
+    3
     """
     preprocessed = np.moveaxis(field_of_view, config.processing.channel_axis, -1)
 
@@ -101,15 +132,20 @@ def preprocess_field_of_view(
 def preprocess_segmentation_mask(segmentation: np.ndarray) -> np.ndarray:
     """Remove segmented objects that touch the image edge.
 
-    Edge objects are cut off by the field-of-view border, so their shape and
-    intensity features would be biased.
+    Edge objects may be cut off by the field-of-view border, biasing their
+    shape and intensity features.
 
-    Args:
-        segmentation (np.ndarray): Label mask, `(y, x)`; `0` is background.
+    Parameters
+    ----------
+    segmentation : numpy.ndarray
+        Label mask, usually `(y, x)`; `0` is background.
 
-    Returns:
-        np.ndarray: Copy of the mask with edge-touching labels set to `0`; the
-        input is not modified.
+    Returns
+    -------
+    label_image : numpy.ndarray
+        Copy of the mask with edge-touching labels set to `0`; the input is
+        not modified. Remove an entire label if any of its pixels lies on the
+        first or last index of any axis. Remaining labels are not renumbered.
     """
     return exclude_label_on_edge(segmentation)
 
@@ -122,19 +158,26 @@ def extract_regionprops_features(
 ) -> pd.DataFrame:
     """Measure standard and custom region properties of every object.
 
-    Args:
-        label_image (np.ndarray): Label mask, `(y, x)`; `0` is background.
-        intensity_image (np.ndarray): Image with channels last, `(y, x, c)`,
-            usually from `preprocess_field_of_view`.
-        properties (list[str]): `regionprops` property names, usually
-            `default_regionpros_props()`; include `"label"` so tables can be
-            merged.
-        extra_properties (list): Custom property functions, usually
-            `regionpros_extra_props()`.
+    Parameters
+    ----------
+    label_image : numpy.ndarray
+        Label mask, `(y, x)`; `0` is background and positive labels identify
+        objects.
+    intensity_image : numpy.ndarray
+        Image with channels last, `(y, x, c)`, usually from
+        `preprocess_field_of_view`. Its spatial shape must match `label_image`.
+    properties : list of str
+        `regionprops` property names, usually from `default_regionpros_props`.
+        Include `"label"` so tables can be merged. Pass the requested properties
+        directly to `skimage.measure.regionprops_table`.
+    extra_properties : list of callable
+        Custom property functions, usually from `regionpros_extra_props`.
 
-    Returns:
-        pd.DataFrame: One row per object. Multichannel properties become one
-        column per channel, e.g. `intensity_mean-0`.
+    Returns
+    -------
+    regionprops_features_df : pandas.DataFrame
+        One row per positive label. Multichannel intensity properties have
+        channel-index suffixes, e.g. `intensity_mean-0`.
     """
     return pd.DataFrame(
         regionprops_table(
@@ -151,18 +194,29 @@ def extract_hessian_features(
 ) -> pd.DataFrame:
     """Measure Hessian-matrix eigenvalue statistics of every object.
 
-    Uses `MeasureHessianMatrix` with its defaults: the eigenvalues are
-    computed per channel and summarised (mean, max, min, std) inside each
-    object after eroding the mask with a disk of radius 9. Objects smaller
-    than about 19 pixels across vanish in the erosion and get no row.
+    Use `MeasureHessianMatrix` with its defaults: compute eigenvalues per
+    channel and summarize their mean, maximum, minimum and standard deviation
+    inside each object after eroding the label mask with a disk of radius 9.
+    This footprint can remove small or thin objects, which then get no row.
+    There is no universal object-width cutoff for grayscale label erosion.
+    See `MeasureHessianMatrix` for intensity scaling and
+    `MeasureHessianMatrix.measure_obj_hessian_matrix_eigenval` for grayscale
+    erosion and neighboring-label effects.
 
-    Args:
-        label_image (np.ndarray): Label mask, `(y, x)`; `0` is background.
-        intensity_image (np.ndarray): Image with channels last, `(y, x, c)`.
+    Parameters
+    ----------
+    label_image : numpy.ndarray
+        Label mask, `(y, x)`; `0` is background.
+    intensity_image : numpy.ndarray
+        Image with channels last, `(y, x, c)`, with the same spatial shape as
+        `label_image`.
 
-    Returns:
-        pd.DataFrame: One row per remaining object with a `label` column and
-        columns such as `hessian_eigv_1_intensity_mean-0`.
+    Returns
+    -------
+    hessian_features_df : pandas.DataFrame
+        One row per remaining positive label, with a `label` column. With
+        multiple channels, columns include `hessian_eigv_1_intensity_mean-0`.
+        A single-channel image omits the channel suffix.
     """
     hessian_measurer = MeasureHessianMatrix(intensity_image)
 
@@ -177,18 +231,26 @@ def extract_structure_tensor_features(
 ) -> pd.DataFrame:
     """Measure structure-tensor eigenvalue statistics of every object.
 
-    Uses `MeasureStructureTensor` with its defaults: the eigenvalues are
-    computed per channel and summarised (mean, max, min, std) inside each
-    object after eroding the mask. As with `extract_hessian_features`, small
-    objects can vanish in the erosion and get no row.
+    Use `MeasureStructureTensor` with its defaults: compute eigenvalues per
+    channel and summarize their mean, maximum, minimum and standard deviation
+    inside each object after eroding the mask. As with `extract_hessian_features`,
+    small objects can vanish in the radius-9 erosion and get no row. See the
+    Notes of `MeasureStructureTensor` for neighboring-label effects.
 
-    Args:
-        label_image (np.ndarray): Label mask, `(y, x)`; `0` is background.
-        intensity_image (np.ndarray): Image with channels last, `(y, x, c)`.
+    Parameters
+    ----------
+    label_image : numpy.ndarray
+        Label mask, `(y, x)`; `0` is background.
+    intensity_image : numpy.ndarray
+        Image with channels last, `(y, x, c)`, with the same spatial shape as
+        `label_image`.
 
-    Returns:
-        pd.DataFrame: One row per remaining object with a `label` column and
-        columns such as `str_tens_eigv_1_intensity_mean-0`.
+    Returns
+    -------
+    structure_tensor_features_df : pandas.DataFrame
+        One row per remaining positive label, with a `label` column and columns
+        such as `str_tens_eigv_1_intensity_mean-0`. The explicit channel axis
+        adds a channel suffix even for a single-channel image.
     """
     structure_tensor_measurer = MeasureStructureTensor(intensity_image)
 
@@ -205,19 +267,40 @@ def merge_feature_tables(
 ) -> pd.DataFrame:
     """Merge the per-object feature tables on the `label` column.
 
-    Uses right joins, so only objects present in the structure-tensor table
-    (and the Hessian table) are kept; objects that vanished in their erosion
-    step are dropped from the result.
+    Right-join region properties to Hessian features, then right-join that
+    result to structure-tensor features. Retain all structure-tensor rows;
+    missing measurements from the earlier join become `NaN`. A label can
+    therefore survive without a matching Hessian row. All three tables must
+    include `label`.
 
-    Args:
-        regionprops_features_df (pd.DataFrame): Output of
-            `extract_regionprops_features`.
-        hessian_features (pd.DataFrame): Output of `extract_hessian_features`.
-        structure_tensor_features (pd.DataFrame): Output of
-            `extract_structure_tensor_features`.
+    Parameters
+    ----------
+    regionprops_features_df : pandas.DataFrame
+        Output of `extract_regionprops_features`.
+    hessian_features : pandas.DataFrame
+        Output of `extract_hessian_features`.
+    structure_tensor_features : pandas.DataFrame
+        Output of `extract_structure_tensor_features`.
 
-    Returns:
-        pd.DataFrame: One row per kept object with all feature columns.
+    Returns
+    -------
+    merged_features : pandas.DataFrame
+        Merged feature table. With unique labels, return one row per
+        structure-tensor label in that table's order. Duplicate labels can
+        multiply rows through the joins.
+
+    Examples
+    --------
+    >>> import pandas as pd
+    >>> from acid.feature_extraction.pipeline import merge_feature_tables
+    >>> regionprops = pd.DataFrame({"label": [1, 2], "area": [10, 20]})
+    >>> hessian = pd.DataFrame({"label": [1], "h": [0.5]})
+    >>> tensor = pd.DataFrame({"label": [2, 1], "t": [0.2, 0.1]})
+    >>> features = merge_feature_tables(regionprops, hessian, tensor)
+    >>> features["label"].tolist()
+    [2, 1]
+    >>> bool(features.set_index("label").loc[2, ["area", "h"]].isna().all())
+    True
     """
     merged_features = regionprops_features_df.merge(
         hessian_features,
@@ -235,16 +318,35 @@ def merge_feature_tables(
 def make_features_output_filename(field_of_view_file: str, config: DictConfig) -> str:
     """Create the file name of the feature table of one field of view.
 
-    The OME suffix is replaced by the output suffix, e.g. `a_bg.ome.tif`
-    becomes `a_bg.csv` with the default configuration.
+    Remove the OME suffix only when it matches the end of `field_of_view_file`,
+    then append the output suffix. For example, `a_bg.ome.tif` becomes
+    `a_bg.csv` with the default configuration. Directory components are preserved.
 
-    Args:
-        field_of_view_file (str): File name of the corrected field of view.
-        config (DictConfig): The whole `feature_extraction` section. Reads
-            `features_saving.ome_suffix` and `features_saving.output_suffix`.
+    Parameters
+    ----------
+    field_of_view_file : str
+        File name of the corrected field of view.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read `features_saving.ome_suffix`
+        and `features_saving.output_suffix`.
 
-    Returns:
-        str: Feature table file name without a directory.
+    Returns
+    -------
+    output_filename : str
+        Feature table file name, retaining any directory components supplied
+        in `field_of_view_file`.
+
+    Examples
+    --------
+    >>> from omegaconf import OmegaConf
+    >>> from acid.feature_extraction.pipeline import make_features_output_filename
+    >>> config = OmegaConf.create({"features_saving": {
+    ...     "ome_suffix": ".ome.tif", "output_suffix": ".csv",
+    ... }})
+    >>> make_features_output_filename("nested/a_bg.ome.tif", config)
+    'nested/a_bg.csv'
+    >>> make_features_output_filename("a_bg.ome.tif.bak", config)
+    'a_bg.ome.tif.bak.csv'
     """
     stem = str(field_of_view_file).removesuffix(config.features_saving.ome_suffix)
 
@@ -259,21 +361,43 @@ def save_features_dataframe(
 ) -> Path:
     """Save the feature table of one field of view as CSV.
 
-    Creates `output_directory` when it does not exist and overwrites an
-    existing file with the same name.
+    Create the output file's parent directories and overwrite an existing file
+    at the same path.
 
-    Args:
-        features_df (pd.DataFrame): Merged feature table, usually from
-            `merge_feature_tables`.
-        output_filename (str): File name, usually from
-            `make_features_output_filename`.
-        config (DictConfig): The whole `feature_extraction` section. Reads
-            `features_saving.save_csv_index`.
-        output_directory (str | Path): Target directory, usually
-            `shared.paths.feature_tables_dir`.
+    Parameters
+    ----------
+    features_df : pandas.DataFrame
+        Merged feature table, usually from `merge_feature_tables`.
+    output_filename : str
+        File name, usually from `make_features_output_filename`. Join relative
+        names to `output_directory`; an absolute name overrides that directory.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read
+        `features_saving.save_csv_index`.
+    output_directory : str or pathlib.Path
+        Target directory, usually `shared.paths.feature_tables_dir`.
 
-    Returns:
-        Path: Full path of the written CSV file.
+    Returns
+    -------
+    output_path : pathlib.Path
+        Path of the written CSV file, which can be relative.
+
+    Examples
+    --------
+    >>> from pathlib import Path
+    >>> from tempfile import TemporaryDirectory
+    >>> import pandas as pd
+    >>> from omegaconf import OmegaConf
+    >>> from acid.feature_extraction.pipeline import save_features_dataframe
+    >>> config = OmegaConf.create({"features_saving": {"save_csv_index": False}})
+    >>> with TemporaryDirectory() as directory:
+    ...     path = save_features_dataframe(
+    ...         pd.DataFrame({"label": [1], "area": [4]}), "features.csv", config,
+    ...         output_directory=Path(directory) / "tables",
+    ...     )
+    ...     saved = pd.read_csv(path).to_dict("records")
+    >>> path.name, saved
+    ('features.csv', [{'label': 1, 'area': 4}])
     """
     output_path = Path(output_directory) / output_filename
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -295,21 +419,38 @@ def make_feature_success_result(
 ) -> dict:
     """Build the result record of one field of view whose features were saved.
 
-    Args:
-        row_index (Hashable): Index of the row in the metadata dataframe.
-        field_of_view_file (str): File name of the corrected field of view.
-        segmentation_file (str): File name of the segmentation mask; stored
-            under the extra key `segmentation_file`.
-        output_file (str): File name of the saved feature table.
-        config (DictConfig): The whole `feature_extraction` section. Reads the
-            column names in `metadata.dataframe_columns`,
-            `metadata_df_meta_date_format` and `preprocessing_steps` (the
-            recorded preprocessing description).
+    Parameters
+    ----------
+    row_index : collections.abc.Hashable
+        Index of the row in the metadata dataframe.
+    field_of_view_file : str
+        File name of the corrected field of view.
+    segmentation_file : str
+        File name of the segmentation mask; store it under the extra key
+        `segmentation_file`.
+    output_file : str
+        File name of the saved feature table.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read output column names from
+        `metadata.dataframe_columns` using `FEATURE_METADATA_COLUMN_CONFIG_KEYS`,
+        plus `metadata.dataframe_columns.metadata_df_meta_date_format` and
+        `metadata.dataframe_columns.preprocessing_steps`.
 
-    Returns:
-        dict: Result record (see `acid.utils.row_processing`) with the
-        extraction date, feature table file name and preprocessing description
-        in the metadata columns.
+    Returns
+    -------
+    result : dict
+        Success record (see `acid.utils.row_processing`) with the extraction
+        date, feature table file name and preprocessing description in the
+        configured metadata columns. Include `row_index`, `input_file`,
+        `segmentation_file`, `output_file`, `success=True`, and `None` for
+        `stage`, `error_type` and `error_message`.
+
+    Notes
+    -----
+    Format the timezone-aware local system date/time using the configured date
+    format. Formats containing `%z` or `%Z` include the local timezone information.
+    Copy the configured `preprocessing_steps` text verbatim into the method
+    column.
     """
     columns = config.metadata.dataframe_columns
 
@@ -318,9 +459,9 @@ def make_feature_success_result(
         input_file=field_of_view_file,
         output_file=output_file,
         metadata_values={
-            columns.metadata_df_date_clm_name: datetime.now().strftime(
-                columns.metadata_df_meta_date_format
-            ),
+            columns.metadata_df_date_clm_name: datetime.now()
+            .astimezone()
+            .strftime(columns.metadata_df_meta_date_format),
             columns.metadata_df_file_name_clm_name: output_file,
             columns.metadata_df_method_clm_name: columns.preprocessing_steps,
         },
@@ -338,31 +479,43 @@ def extract_features_for_fov(
 ) -> dict:
     """Extract and save the per-object features of one field of view.
 
-    Steps: read the field-of-view and mask file names from the row, load both,
-    smooth the image (`preprocess_field_of_view`), drop edge objects
+    Read the field-of-view and mask file names from the row, load both, smooth
+    the image (`preprocess_field_of_view`), drop edge objects
     (`preprocess_segmentation_mask`), measure region properties, Hessian and
     structure-tensor features, merge them, and save the table as CSV.
-    Unlike the other stages this function raises on failure;
-    `extract_features_batch` turns the exception into a failure record.
+    Processing errors propagate to the caller; `extract_features_batch`
+    converts per-row exceptions into failure records.
 
-    Args:
-        row_index (Hashable): Index of the row in the metadata dataframe.
-        metadata_row (pd.Series): The row; file names are read from
-            `metadata.dataframe_columns.fov_column_name` and
-            `metadata.dataframe_columns.segmentation_column_name`.
-        config (DictConfig): The whole `feature_extraction` section.
-        properties (list[str]): `regionprops` property names.
-        extra_properties (list): Custom `regionprops` property functions.
-        paths (DictConfig): The `shared.paths` section. Reads
-            `corrected_fov_dir`, `segmentation_masks_dir` and
-            `feature_tables_dir`.
+    Parameters
+    ----------
+    row_index : collections.abc.Hashable
+        Index of the row in the metadata dataframe.
+    metadata_row : pandas.Series
+        The row. Read file names from the columns named by
+        `metadata.dataframe_columns.fov_column_name` and
+        `metadata.dataframe_columns.segmentation_column_name` in `config`.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read `metadata.dataframe_columns`,
+        `processing` and `features_saving` through the helpers described above.
+    properties : list of str
+        `regionprops` property names; include `"label"` for the table joins.
+    extra_properties : list of callable
+        Custom `regionprops` property functions.
+    paths : omegaconf.DictConfig
+        The `shared.paths` section. Read `corrected_fov_dir`,
+        `segmentation_masks_dir` and `feature_tables_dir`.
 
-    Returns:
-        dict: Success record from `make_feature_success_result`.
+    Returns
+    -------
+    result : dict
+        Success record from `make_feature_success_result` after saving the CSV.
 
-    Raises:
-        ValueError: If a file name is missing in the row.
-        OSError: If the field of view or the mask cannot be read.
+    Raises
+    ------
+    ValueError
+        If a required file name is missing or empty in the row.
+    OSError
+        If the field of view or mask cannot be read, or the CSV cannot be written.
     """
     logger.info("---------    ---------")
 
@@ -466,31 +619,43 @@ def extract_features_batch(
     paths: DictConfig,
     max_rows: int | None = None,
 ) -> list[dict]:
-    """Extract features for every row of the metadata dataframe.
+    """Extract features for rows of the metadata dataframe.
 
-    Uses `default_regionpros_props()` and `regionpros_extra_props()` as the
-    region properties. An exception in `extract_features_for_fov` is logged
-    and turned into a failure record with `stage="extract_features_for_fov"`,
-    so one bad file does not stop the batch.
+    Use `default_regionpros_props` and `regionpros_extra_props` for the region
+    properties. An exception in `extract_features_for_fov` is logged and
+    converted to a failure record with `stage="extract_features_for_fov"`, so
+    one bad file does not stop the remaining rows. Setup errors and errors
+    constructing a failure record propagate and stop the batch.
 
-    Args:
-        metadata_df (pd.DataFrame): Rows to process, usually the segmentation
-            output metadata.
-        config (DictConfig): The whole `feature_extraction` section.
-        paths (DictConfig): The `shared.paths` section.
-        max_rows (int | None): If given, only the first `max_rows` rows are
-            processed, e.g. for a quick test run.
+    Parameters
+    ----------
+    metadata_df : pandas.DataFrame
+        Rows to process, usually the segmentation output metadata. Process rows
+        in index order; use a unique index to identify individual rows.
+    config : omegaconf.DictConfig
+        The whole `feature_extraction` section. Read
+        `metadata.dataframe_columns`, and pass the configuration to
+        `extract_features_for_fov` for image processing and saving.
+    paths : omegaconf.DictConfig
+        The `shared.paths` section, passed to `extract_features_for_fov`.
+    max_rows : int or None, optional
+        Limit processing using `metadata_df.index[:max_rows]`, e.g. for a quick
+        test run. With `None`, process all rows; `0` processes none. Negative
+        values omit rows from the end. Default: `None`.
 
-    Returns:
-        list[dict]: One result record per row; each also has the key
-        `segmentation_file`. Failed rows have the feature metadata columns set
-        to `metadata.dataframe_columns.null_value`.
+    Returns
+    -------
+    results : list of dict
+        One result record per processed row, in index order. Each record also
+        has `segmentation_file`. Failed rows have the feature metadata columns
+        set to `metadata.dataframe_columns.null_value` from `config`.
     """
     columns = config.metadata.dataframe_columns
     properties = default_regionpros_props()
     extra_properties = regionpros_extra_props()
 
-    def process_row(row_index, metadata_row):
+    def process_row(row_index: Hashable, metadata_row: pd.Series) -> dict:
+        """Process one metadata row and build a success or failure record."""
         try:
             return extract_features_for_fov(
                 row_index=row_index,
@@ -525,19 +690,68 @@ def update_metadata_with_feature_results(
 ) -> pd.DataFrame:
     """Write feature-extraction results into the metadata dataframe.
 
-    Args:
-        metadata_df (pd.DataFrame): Metadata whose rows were processed.
-        results (list[dict]): Output of `extract_features_batch`.
-        dataframe_columns (DictConfig): The
-            `feature_extraction.metadata.dataframe_columns` section.
-        copy_dataframe (bool): If `True`, `metadata_df` is left unchanged.
+    Match results to metadata rows by `row_index`. For nonempty results, add
+    missing feature columns and cast all feature columns to `object` dtype.
+    Unprocessed rows receive `pandas.NA` only in newly added columns; existing
+    feature values in those rows are preserved.
 
-    Returns:
-        pd.DataFrame: Metadata with the feature columns filled in; failed rows
-        hold `null_value`, rows without a result hold `pd.NA`.
+    Parameters
+    ----------
+    metadata_df : pandas.DataFrame
+        Metadata whose rows were processed. Use a unique index to identify
+        individual rows.
+    results : list of dict
+        Output of `extract_features_batch`. Each record should contain
+        `row_index` and the feature columns named by `dataframe_columns`.
+    dataframe_columns : omegaconf.DictConfig
+        The `feature_extraction.metadata.dataframe_columns` section. Read the
+        keys listed in `FEATURE_METADATA_COLUMN_CONFIG_KEYS`.
+    copy_dataframe : bool, optional
+        Whether to copy the input before processing. Default: `True`. With
+        empty `results`, `False` returns the original object. With nonempty
+        `results`, a new DataFrame is returned with either setting.
 
-    Raises:
-        KeyError: If the results lack one of the feature columns.
+    Returns
+    -------
+    updated_metadata : pandas.DataFrame
+        Metadata with the feature columns filled from `results`, including the
+        configured failure values for failed rows. The input is not modified.
+        Empty results add no columns and preserve dtypes, returning the input
+        or a copy according to `copy_dataframe`.
+
+    Raises
+    ------
+    KeyError
+        If `row_index` or a required feature column is absent from the assembled
+        result table, or a result index is not present in `metadata_df`.
+
+    Notes
+    -----
+    Feature columns are checked across the assembled result table. If one
+    record omits a column supplied by another record, the omitted value becomes
+    `NaN`. With a unique metadata index, repeated results for one `row_index`
+    are applied in input order; the last result wins.
+
+    Examples
+    --------
+    >>> import pandas as pd
+    >>> from omegaconf import OmegaConf
+    >>> from acid.feature_extraction.pipeline import update_metadata_with_feature_results
+    >>> columns = OmegaConf.create({
+    ...     "metadata_df_date_clm_name": "date",
+    ...     "metadata_df_file_name_clm_name": "file",
+    ...     "metadata_df_method_clm_name": "method",
+    ... })
+    >>> metadata = pd.DataFrame({"file": ["before.csv", "keep.csv"]}, index=[10, 20])
+    >>> results = [{"row_index": 10, "date": "2026-01-01",
+    ...             "file": "new.csv", "method": "configured"}]
+    >>> updated = update_metadata_with_feature_results(metadata, results, columns)
+    >>> updated.loc[10, "file"], updated.loc[20, "file"]
+    ('new.csv', 'keep.csv')
+    >>> bool(updated.loc[20, ["date", "method"]].isna().all())
+    True
+    >>> metadata.loc[10, "file"]
+    'before.csv'
     """
     return update_metadata_with_results(
         metadata_df,

@@ -3,6 +3,10 @@
       show_if_no_docstring: true
       show_root_full_path: true
       heading_level: 1
+      docstring_style: numpy
+      show_signature: true
+      separate_signature: false
+      show_signature_annotations: false
       members:
         - get_feature_metadata_columns
         - preprocess_field_of_view

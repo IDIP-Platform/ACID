@@ -51,13 +51,16 @@ Copyright &copy; 2026 IDIP-Platform and Scientific Software Center Heidelberg
 # Read more: https://zensical.org/docs/setup/navigation/
 nav = [
   { "Home" = "index.md" },
-  { "ACID Project" = [
+  { "About" = [
     { "Project overview" = "acid-project/project.md" },
     { "Design philosophy" = "acid-project/design-philosophy.md" },
     { "Use cases" = "acid-project/use-cases.md" },
     { "Dengue Cell Painting" = "acid-project/dengue-cell-painting.md" },
   ] },
-  { "Installation" = "installation.md" },
+  { "Getting Started" = [
+      { "Installation" = "installation.md" },
+      { "Quickstart" = "learn/quickstart.md" }
+  ]},
   { "Learn" = [
     { "Quickstart" = "learn/quickstart.md" },
   ] },

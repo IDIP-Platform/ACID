@@ -46,26 +46,35 @@ class MeasureStructureTensor:
 
     Notes
     -----
-    The measurement workflows use `skimage.measure.regionprops_table` for
-    2D or 3D spatial images, optionally with a separate channel axis. The
-    low-level tensor calculations are distinct from these region-measurement
-    constraints. Arrays carry no named-axis metadata here: specify channels
-    explicitly and provide spatial images rather than treating a time axis
-    as a spatial dimension.
+    The object-measurement workflows use `skimage.measure.regionprops_table`
+    for 2D or 3D spatial images, optionally with a separate channel axis.
+    Singleton spatial axes can cause sigma or image/label shape mismatches:
+    scikit-image squeezes the image, while these workflows retain the labels
+    and construct sigma tuples from the original spatial dimensionality.
+    Arrays carry no named-axis metadata here: specify channels explicitly and
+    provide spatial images rather than treating a time axis as spatial.
 
-    Possible future changes include reducing repeated implementations of
-    `measure_obj_struct_tensor_eigenval_single_image_sigma`,
-    `measure_object_anisotropy_single_image_sigma`, and `rename_columns`, and
-    aligning `min_sigma`, `max_sigma`, and `num_sigma` with
-    `MeasureHessianMatrix`. These are design considerations, not current
-    behavior.
+    Object measurements apply grayscale erosion to the whole integer
+    `label_image`. Erosion is intended to reduce the influence of strong
+    object-boundary gradients at small `sigma`. It can remove small objects
+    and allow neighboring higher labels to change to lower labels. With
+    default output allocation, disappearing objects are omitted and the image
+    and labels are unchanged. An `out` buffer in `erosion_kwargs` can overwrite
+    an input array it aliases and affect later scales. If it aliases
+    `label_image`, later scales erode already-eroded labels and the message
+    check can miss object loss. Multiscale left joins retain first-scale rows;
+    objects that disappear later have missing measurements at later scales.
+    The default footprint is `disk(9)`, which requires 2D labels. For 3D labels,
+    supply a matching footprint or `{}` for the erosion function's default.
+
+    Future refactoring may consolidate the single-image measurement helpers
+    and `rename_columns`, and align scale parameters with `MeasureHessianMatrix`.
 
     For implementation details, see the
     [`structure_tensor` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor),
     [`structure_tensor_eigenvalues` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor_eigenvalues),
     [`regionprops_table` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.measure.html#skimage.measure.regionprops_table),
     and [`erosion` documentation](https://scikit-image.org/docs/0.25.x/api/skimage.morphology.html#skimage.morphology.erosion).
-
     """
 
     def __init__(self, image: np.array):
@@ -174,8 +183,10 @@ class MeasureStructureTensor:
         -------
         eigen_ratio : numpy.ndarray
             Per-pixel values `eigenvalue_i / (eigenvalue_j + eps)` for `i < j`.
-            A 2D image yields one map with the input shape. Higher-dimensional
-            images yield stacked maps with a new axis at `concat_axis`.
+            Shape follows the image after `structure_tensor` removes singleton
+            axes. Two remaining axes yield one map with that spatial shape.
+            More remaining axes yield stacked maps with a new axis at
+            `concat_axis`, containing one map per eigenvalue pair.
         eigen_ratio_dim_pair : list of str, optional
             Pair names returned only when `return_eigen_pairs=True`. Use
             one-based eigenvalue indices, such as `'1_2'`, in map order.
@@ -186,8 +197,9 @@ class MeasureStructureTensor:
             If `eps` is not positive.
         ValueError
             If the tensor calculation or stacking rejects the image or options.
-        IndexError
-            If the tensor calculation yields no eigenvalue pairs.
+        RuntimeError
+            If per-axis `sigma` is incompatible with the image dimensionality
+            after singleton axes are removed.
 
         Notes
         -----
@@ -196,6 +208,12 @@ class MeasureStructureTensor:
         are `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`, and `(3, 4)`,
         with `eps` added to the denominator of each ratio.
         See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
+
+        `structure_tensor` squeezes singleton axes before computing tensors.
+        For example, an image shaped `(1, 3, 3)` produces one `(3, 3)` ratio map.
+        Use scalar `sigma` when allowing this squeezing. To supply per-axis
+        `sigma`, remove singleton axes before calling: scikit-image checks the
+        sequence length before squeezing, but filters the squeezed image.
         """
         # use default sep and kwargs
         if sep is None:
@@ -358,16 +376,15 @@ class MeasureStructureTensor:
             If tensor, erosion, or region-measurement arguments are incompatible.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before measuring and omit labels removed by
+        erosion. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
         """
         # use default kwargs settings
         if struct_tens_kwargs is None:
@@ -534,7 +551,8 @@ class MeasureStructureTensor:
             If tensor, erosion, or region-measurement arguments are incompatible.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
@@ -542,12 +560,14 @@ class MeasureStructureTensor:
         denominator. These statistics differ from ratios of object-level
         eigenvalue statistics. Treat all image axes as spatial.
 
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before measuring and omit labels removed by
+        erosion. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
+
+        Numeric component suffixes of non-intensity properties can be renamed as
+        ratio-map indices. See `measure_object_anisotropy` Notes for this naming
+        limitation.
         """
         # use default kwargs
         if erosion_kwargs is None:
@@ -727,16 +747,15 @@ class MeasureStructureTensor:
             If channel, tensor, erosion, or region-measurement options are invalid.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before measuring and omit labels removed by
+        erosion. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
         """
         # use default kwargs
         if struct_tens_kwargs is None:
@@ -1038,7 +1057,8 @@ class MeasureStructureTensor:
             If channel, tensor, erosion, or region-measurement options are invalid.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
@@ -1050,12 +1070,14 @@ class MeasureStructureTensor:
         If pair-name substitution fails, retain the original table-function
         suffix and append the channel index.
 
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before measuring and omit labels removed by
+        erosion. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
+
+        Numeric component suffixes of non-intensity properties can be renamed as
+        ratio-map indices. See `measure_object_anisotropy` Notes for this naming
+        limitation.
         """
         # set default kwargs
         if erosion_kwargs is None:
@@ -1130,8 +1152,10 @@ class MeasureStructureTensor:
                 -------
                 eigen_ratio : numpy.ndarray
                     Per-pixel values `eigenvalue_i / (eigenvalue_j + eps)` for `i < j`.
-                    A 2D image yields one map with the input shape. Higher-dimensional
-                    images yield stacked maps with a new axis at `concat_axis`.
+                    Shape follows the image after `structure_tensor` removes singleton
+                    axes. Two remaining axes yield one map with that spatial shape.
+                    More remaining axes yield stacked maps with a new axis at
+                    `concat_axis`, containing one map per eigenvalue pair.
                 eigen_ratio_dim_pair : list of str, optional
                     Pair names returned only when `return_eigen_pairs=True`. Use
                     one-based eigenvalue indices, such as `'1_2'`, in map order.
@@ -1140,16 +1164,14 @@ class MeasureStructureTensor:
                 ------
                 ValueError
                     If the tensor calculation or stacking rejects the image or options.
-                IndexError
-                    If the tensor calculation yields no eigenvalue pairs.
+                RuntimeError
+                    If per-axis `sigma` is incompatible with the image dimensionality
+                    after singleton axes are removed.
 
                 Notes
                 -----
-                The ratios indicate signal anisotropy: a prevalent direction of intensity
-                change, for example in striped patterns. For four eigenvalues, the pairs
-                are `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`, and `(3, 4)`,
-                with `eps` added to the denominator of each ratio.
-                See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
+                See `structure_tensor_eigenval_ratio` for pair ordering, interpretation,
+                and singleton-axis handling. This local helper does not validate `eps`.
                 """
                 # set default sep and kwargs
                 if sep is None:
@@ -1373,8 +1395,8 @@ class MeasureStructureTensor:
             Image whose dimensionality determines the number of values per scale.
             Pass a single channel when processing a multichannel image.
         min_sigma : int, float, tuple, list, or None, optional
-            Lower Gaussian smoothing standard deviation, as a scalar for all
-            spatial dimensions or one value per dimension. Default: `None`.
+            Lower Gaussian smoothing standard deviation in pixels, as a scalar
+            for all spatial dimensions or one value per dimension. Default: `None`.
         max_sigma : int, float, tuple, list, or None, optional
             Upper smoothing standard deviation in the same form as `min_sigma`.
             Default: `None`.
@@ -1623,7 +1645,10 @@ class MeasureStructureTensor:
             Additional keyword arguments for `skimage.feature.structure_tensor`,
             excluding `sigma`. Default: `None`, interpreted as an empty dictionary.
             Specify scales with `min_sigma`, `max_sigma`, and `num_sigma`.
-            The supplied dictionary is modified to contain the last `sigma` used.
+            The supplied dictionary receives `sigma` before each scale is
+            measured. After success it retains the final scale; after a
+            measurement failure it can retain the attempted scale. Reusing it
+            unchanged raises the existing assertion against supplying `sigma`.
         erosion_kwargs : dict or None, optional
             Keyword arguments for `skimage.morphology.erosion`. Default: `None`,
             interpreted as `{'footprint': disk(9)}`. This footprint requires 2D
@@ -1645,15 +1670,23 @@ class MeasureStructureTensor:
         renaming_kwargs : dict or None, optional
             Options for adding sigma indices to column names. Default: `None`,
             interpreted as `{'keep_column': 'label', 'measurement_pos': 0,
-            'ch_pos': -1}`. Keep `'label'` in `keep_column`. Additional options
-            are `ch_sep` (default `'-'`) and `sigma_sep` (default `'_'`). Match
-            `ch_sep` to a custom regionprops separator. These options apply only
-            when multiple scales are measured; `sigma_str` is supplied internally.
+            'ch_pos': -1}`. An explicit mapping must include `keep_column`
+            containing `'label'`. `measurement_pos` and `ch_pos` select measurement
+            and channel fragments after splitting names on `ch_sep` (default
+            `'-'`). `sigma_sep` defaults to `'_'`. Renaming rebuilds names from
+            the selected fragments. Match `ch_sep` to the channel separator.
+            Choose `ch_sep` so it does not also occur inside measurement or
+            eigenvalue-pair names; otherwise, name components can be lost or
+            columns duplicated.
+            Column renaming occurs only when multiple scales are measured;
+            `keep_column` is validated on every call. `sigma_str` is supplied
+            internally.
 
         Returns
         -------
         glob_eigen_measurement : pandas.DataFrame
-            One row per surviving label, a shared `label` column, and columns
+            One row per label surviving the first scale's erosion, a shared
+            `label` column, and columns
             for every requested eigenvalue statistic, scale, and channel.
             For one scale and no channel axis, use
             `str_tens_eigv_{order}_{property}`. Eigenvalue order is one-based.
@@ -1679,42 +1712,47 @@ class MeasureStructureTensor:
             If an explicit options mapping omits required keys.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before each measurement. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
 
-        Choose smoothing scales using the following rules:
+        Select scales with `generate_sigma_collection`: no bounds use unit
+        standard deviations, one bound uses a single scale, and two bounds use
+        the endpoints or `num_sigma` evenly spaced samples. Scalars apply to all
+        spatial dimensions; sequences give one value per dimension. See the
+        [scale-selection Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.generate_sigma_collection]
+        for bound validation and zero/one-sample behavior.
 
-        - If both bounds are `None`, use one tuple of ones and ignore `num_sigma`.
-        - If one bound is `None`, use the other bound and ignore `num_sigma`.
-          Repeat a scalar once per spatial dimension; convert a list or tuple
-          to a tuple with one value per dimension.
-        - If both bounds are scalars, require `min_sigma < max_sigma`.
-          With `num_sigma=None`, use the two bounds independently. Otherwise,
-          sample with `numpy.linspace` and repeat each value per dimension.
-        - If both bounds are lists or tuples, require one value per dimension,
-          different bounds, and `min_sigma[i] <= max_sigma[i]` in every dimension.
-          With `num_sigma=None`, use the two tuples. Otherwise, interpolate each
-          dimension and group corresponding samples into per-axis lists.
-        - Do not mix scalar and sequence bounds.
-
-        Interpolation includes both endpoints for at least two samples. One
-        sample uses the lower bound only; zero samples produce an empty collection.
-        The values are smoothing standard deviations, not explicit kernel sizes.
-        See the [structure tensor parameters](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor).
-
-        Each scale is measured independently. The final table is built by left
-        merges on `label`, retaining the first scale's label order. Select other
+        The final table is built by left merges on `label` in sampling order,
+        retaining the first scale's rows and label order. Select other
         compatible statistics with `properties` or `extra_properties` in
         `regionprops_kwargs`. Configure separators consistently with
         `renaming_kwargs` when using multiple scales.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from acid.feature_extraction.measure_structure_tensor import (
+        ...     MeasureStructureTensor,
+        ... )
+        >>> image = np.arange(9, dtype=float).reshape(3, 3)
+        >>> channels = np.stack([image, image * 2], axis=-1)
+        >>> labels = np.ones((3, 3), dtype=np.int64)
+        >>> table = MeasureStructureTensor(channels).measure_obj_struct_tensor_eigenval(
+        ...     labels, min_sigma=1, max_sigma=2, axis=-1,
+        ...     erosion_kwargs={}, erosion_warning=False,
+        ...     regionprops_kwargs={"properties": ["label", "intensity_mean"],
+        ...                         "separator": ":"},
+        ...     renaming_kwargs={"keep_column": ("label",), "ch_sep": ":",
+        ...                      "sigma_sep": "~"},
+        ... )
+        >>> "str_tens_eigv_1_intensity_mean~0:1" in table.columns
+        True
         """
         # set default kwargs
         if struct_tens_kwargs is None:
@@ -1992,8 +2030,13 @@ class MeasureStructureTensor:
             Use positive `eps` for consistent single-channel behavior; zero is
             explicitly rejected here. Do not supply `concat_axis` or
             `return_eigen_pairs`. Supply `sep` when eigenvalue-pair naming needs it.
-            The outer mapping is copied, but a supplied nested `kwargs` mapping
-            is modified to contain the last `sigma` used.
+            The outer mapping is copied. A supplied nested `kwargs` mapping
+            remains shared and receives `sigma` before each scale is measured.
+            After success it retains the final scale; after a measurement
+            failure it can retain the attempted scale. Reusing that mapping
+            unchanged raises the existing assertion against supplying `sigma`.
+            If `kwargs` is absent, a new nested dictionary is created without
+            modifying the caller's mapping.
         erosion_warning : bool, optional
             Whether to print a message when the number of unique label values
             changes after erosion. Default: `True`. The check does not compare
@@ -2001,15 +2044,23 @@ class MeasureStructureTensor:
         renaming_kwargs : dict or None, optional
             Options for adding sigma indices to column names. Default: `None`,
             interpreted as `{'keep_column': 'label', 'measurement_pos': 0,
-            'ch_pos': -1}`. Keep `'label'` in `keep_column`. Additional options
-            are `ch_sep` (default `'-'`) and `sigma_sep` (default `'_'`). Match
-            `ch_sep` to a custom regionprops separator. These options apply only
-            when multiple scales are measured; `sigma_str` is supplied internally.
+            'ch_pos': -1}`. An explicit mapping must include `keep_column`
+            containing `'label'`. `measurement_pos` and `ch_pos` select measurement
+            and channel fragments after splitting names on `ch_sep` (default
+            `'-'`). `sigma_sep` defaults to `'_'`. Renaming rebuilds names from
+            the selected fragments. Match `ch_sep` to the channel separator.
+            Choose `ch_sep` so it does not also occur inside measurement or
+            eigenvalue-pair names; otherwise, name components can be lost or
+            columns duplicated.
+            Column renaming occurs only when multiple scales are measured;
+            `keep_column` is validated on every call. `sigma_str` is supplied
+            internally.
 
         Returns
         -------
         glob_eigen_ratio_measurement : pandas.DataFrame
-            One row per surviving label, a shared `label` column, and columns
+            One row per label surviving the first scale's erosion, a shared
+            `label` column, and columns
             for every requested ratio statistic, scale, and channel. Prefix
             measurement names with `anisotropy`. For 3D spatial images, append
             one-based numerator/denominator indices when pair-name substitution
@@ -2041,48 +2092,57 @@ class MeasureStructureTensor:
             If an explicit options mapping omits required keys.
         RuntimeError
             If the erosion footprint dimensionality does not match `label_image`,
-            including the default 2D footprint with 3D labels.
+            including the default 2D footprint with 3D labels, or per-axis `sigma`
+            is incompatible with the image after singleton axes are removed.
 
         Notes
         -----
-        Apply grayscale erosion to the whole integer `label_image`, rather than
-        separately eroding each binary object mask. This reduces the influence of
-        strong object-boundary gradients at small `sigma`, but can remove small
-        objects and allow neighboring higher labels to change to lower labels.
-        Objects that disappear are omitted from the table. The image and labels
-        are not modified.
+        Erode the full label array before each measurement. See the
+        [class Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor]
+        for the rationale, neighboring-label effects, and output-buffer behavior.
 
-        Choose smoothing scales using the following rules:
+        Select scales with `generate_sigma_collection`: no bounds use unit
+        standard deviations, one bound uses a single scale, and two bounds use
+        the endpoints or `num_sigma` evenly spaced samples. Scalars apply to all
+        spatial dimensions; sequences give one value per dimension. See the
+        [scale-selection Notes][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.generate_sigma_collection]
+        for bound validation and zero/one-sample behavior.
 
-        - If both bounds are `None`, use one tuple of ones and ignore `num_sigma`.
-        - If one bound is `None`, use the other bound and ignore `num_sigma`.
-          Repeat a scalar once per spatial dimension; convert a list or tuple
-          to a tuple with one value per dimension.
-        - If both bounds are scalars, require `min_sigma < max_sigma`.
-          With `num_sigma=None`, use the two bounds independently. Otherwise,
-          sample with `numpy.linspace` and repeat each value per dimension.
-        - If both bounds are lists or tuples, require one value per dimension,
-          different bounds, and `min_sigma[i] <= max_sigma[i]` in every dimension.
-          With `num_sigma=None`, use the two tuples. Otherwise, interpolate each
-          dimension and group corresponding samples into per-axis lists.
-        - Do not mix scalar and sequence bounds.
+        Compute each ratio as `eigenvalue_i / (eigenvalue_j + eps)`. See
+        [ratio interpretation and pair ordering][acid.feature_extraction.measure_structure_tensor.MeasureStructureTensor.structure_tensor_eigenval_ratio]
+        for the scientific explanation and complete pairing example.
 
-        Interpolation includes both endpoints for at least two samples. One
-        sample uses the lower bound only; zero samples produce an empty collection.
-        The values are smoothing standard deviations, not explicit kernel sizes.
-        See the [structure tensor parameters](https://scikit-image.org/docs/0.25.x/api/skimage.feature.html#skimage.feature.structure_tensor).
-
-        Pair eigenvalues in descending order, using every pair once. For four
-        eigenvalues, pair `(1, 2)`, `(1, 3)`, `(1, 4)`, `(2, 3)`, `(2, 4)`,
-        and `(3, 4)`. Compute each ratio as `eigenvalue_i / (eigenvalue_j + eps)`.
-        The ratios indicate a prevalent direction of intensity change, such as
-        striped patterns. See the [structure tensor example](https://scikit-image.org/docs/0.25.x/auto_examples/applications/plot_3d_structure_tensor.html).
-
-        Each scale is measured independently. Left merges on `label` retain
-        the first scale's label order. Use `properties` and `extra_properties`
+        Left merges on `label` in sampling order retain the first scale's
+        rows and label order. Use `properties` and `extra_properties`
         for other compatible statistics. Keep `renaming_kwargs['ch_sep']`
         consistent with `regionprops_kwargs['separator']`; the multichannel
         helper uses a fixed `'_'` before eigenvalue-pair names.
+
+        The naming routine can interpret numeric suffixes of non-intensity
+        properties as ratio-map indices. For example, bounding-box coordinate
+        names can acquire eigenvalue-pair suffixes while their values remain
+        coordinates. Measure those properties separately when preserving their
+        component names matters.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from acid.feature_extraction.measure_structure_tensor import (
+        ...     MeasureStructureTensor,
+        ... )
+        >>> image = np.arange(27, dtype=float).reshape(3, 3, 3)
+        >>> channels = np.stack([image, image * 2], axis=-1)
+        >>> labels = np.ones((3, 3, 3), dtype=np.int64)
+        >>> table = MeasureStructureTensor(channels).measure_object_anisotropy(
+        ...     labels, min_sigma=1, max_sigma=2, axis=-1,
+        ...     erosion_kwargs={}, erosion_warning=False,
+        ...     regionprops_kwargs={"properties": ["label", "intensity_mean"],
+        ...                         "separator": ":"},
+        ...     renaming_kwargs={"keep_column": ("label",), "ch_sep": ":",
+        ...                      "sigma_sep": "~"},
+        ... )
+        >>> "anisotropy_intensity_mean_1_2~0:1" in table.columns
+        True
         """
         # set default kwargs
         if erosion_kwargs is None:

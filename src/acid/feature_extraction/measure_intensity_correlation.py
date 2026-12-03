@@ -40,9 +40,11 @@ def measure_corr_coeff_per_label_single_pair(
         Number of permutations to perform for the intensity values per label.
         If `0`, no permutations are performed. Default: `0`.
     ignore_index : bool, optional
-        Whether to ignore indexes when concatenating permutation
-        `pandas.Series` objects. This is meant to be `True`; the behavior is
-        not guaranteed if set to `False`. Default: `True`.
+        Whether to number permutation columns from `0` when concatenating
+        results. The label row index is preserved. Keep `True` when permutations
+        are requested: with `False`, retained `MultiIndex` column labels cause
+        `pandas.errors.MergeError` during the summary join. Unused when
+        `n_permutation=0`. Default: `True`.
     return_permutations : bool, optional
         If `True`, return the individual permutations as a `pandas.DataFrame`
         in addition to the main result. Default: `False`.
@@ -59,7 +61,10 @@ def measure_corr_coeff_per_label_single_pair(
         Whether to include only numeric columns in the correlation calculation.
         Passed to `pandas.DataFrame.corr`. Default: `True`.
     **kwargs
-        Additional keyword arguments passed to `permute_values_per_label`.
+        Additional keyword arguments passed to `permute_values_per_label` and
+        then to `pandas.DataFrame.sample`, such as `random_state`. Used only
+        when `n_permutation > 0`. Sampling uses `frac=1` and `replace=False`;
+        do not pass `frac` or `replace`, or a non-`None` `n`.
 
     Returns
     -------
@@ -91,6 +96,12 @@ def measure_corr_coeff_per_label_single_pair(
     -----
     All labels in `label_image` are treated equally, including `0`, irrespective
     of whether a value corresponds to the background.
+
+    For observed correlations, `label_image` and each intensity image are paired
+    by their C-order flattened positions. Spatial shape and pixel alignment
+    are not validated; a differently shaped `label_image` with the same number
+    of elements is accepted. Permutations shuffle intensity values within
+    labels after flattening.
 
     This function calculates correlation coefficients using
     `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.
@@ -270,9 +281,11 @@ def measure_corr_coeff_per_label(
         Number of permutations to perform for the intensity values per label.
         If `0`, no permutations are performed. Default: `0`.
     ignore_index : bool, optional
-        Whether to ignore indexes when concatenating permutation
-        `pandas.Series` objects. This is meant to be `True`; the behavior is
-        not guaranteed if set to `False`. Default: `True`.
+        Whether to number permutation columns from `0` when concatenating
+        results. The label row index is preserved. Keep `True` when permutations
+        are requested: with `False`, retained `MultiIndex` column labels cause
+        `pandas.errors.MergeError` during the summary join. Unused when
+        `n_permutation=0`. Default: `True`.
     return_permutations : bool, optional
         If `True`, return the individual permutations as a `pandas.DataFrame`
         in addition to the main result. Default: `False`.
@@ -292,7 +305,10 @@ def measure_corr_coeff_per_label(
         String used to separate the channels from the rest of the column name
         in the output DataFrame. With `None`, use `"_"`. Default: `None`.
     **kwargs
-        Additional keyword arguments passed to `permute_values_per_label`.
+        Additional keyword arguments passed to `permute_values_per_label` and
+        then to `pandas.DataFrame.sample`, such as `random_state`. Used only
+        when `n_permutation > 0`. Sampling uses `frac=1` and `replace=False`;
+        do not pass `frac` or `replace`, or a non-`None` `n`.
 
     Returns
     -------
@@ -333,6 +349,12 @@ def measure_corr_coeff_per_label(
     -----
     All labels in `label_image` are treated equally, including `0`, irrespective
     of whether a value corresponds to the background.
+
+    For observed correlations, `label_image` and each intensity image are paired
+    by their C-order flattened positions. Spatial shape and pixel alignment
+    are not validated; a differently shaped `label_image` with the same number
+    of elements is accepted. Permutations shuffle intensity values within
+    labels after flattening.
 
     This function calculates correlation coefficients using
     `pandas.DataFrame.corr`. When there is no variation in the data, return `NaN`.

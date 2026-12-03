@@ -16,7 +16,7 @@ def measure_corr_coeff_per_label_single_pair(
     method: str | None = None,
     min_periods: int = 1,
     numeric_only: bool = True,
-    **kwargs,
+    **kwargs: object,
 ) -> pd.DataFrame | tuple:
     """Measure correlation coefficients between two intensity images per label.
 
@@ -197,7 +197,7 @@ def measure_corr_coeff_per_label_single_pair(
         collection_permutation = []
 
         # Perform the permutations n_permutation times
-        for i in range(n_permutation):
+        for _ in range(n_permutation):
             # Permute the values per label
             permutation_df = permute_values_per_label(
                 label_image=label_image,
@@ -254,7 +254,7 @@ def measure_corr_coeff_per_label(
     min_periods: int = 1,
     numeric_only: bool = True,
     sep: str | None = None,
-    **kwargs,
+    **kwargs: object,
 ) -> pd.DataFrame | tuple:
     """Measure correlation coefficients per label for all image pairs in a stack.
 
